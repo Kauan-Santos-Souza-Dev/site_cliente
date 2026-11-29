@@ -20,9 +20,10 @@ O título de cada decisão indica a etapa do roteiro (CLAUDE.md) em que ela foi 
 | v2 · 4 | LGPD: aceite, Minha conta, retenção, textos legais, cookies | 77 a 85 (e reescreve 69) |
 | v2 · 5 | Pedido ligado à conta, status, reserva de estoque, frete, Meus pedidos | 86 a 94 (e atualiza 44, 46, 78 e 80) |
 | v2 · 5b | Status "entregue", cancelamento pela cliente, devolução manual de estoque | 95 a 97 (e atualiza 87 e 92) |
-| v2 · 6 | Parcelamento configurável: regra geral, limite por produto, cálculo, juros e gateway | 98 e 99 (e atualiza 56 e 57) |
+| v2 · 6 | Parcelamento configurável: regra geral, limite por produto, cálculo, juros e gateway | 98 e 99 (e atualiza 56 e 57). **Substituídas pela 110: parcelamento removido** |
 | v2 · 7a | Pix: Orders API, SDK, model `Payment`, prazos, tela do QR, CPF | 100 a 105 (e atualiza 53, 58, 59, 88 e 89) |
 | v2 · 7b | Webhook do Pix: assinatura, reconsulta, idempotência, pagamento tardio, cancelamento no gateway | 106 a 109 (e atualiza 88, 96 e 103) |
+| v2 · 7c | Simplificação para ir ao ar: só Pix ou WhatsApp, sem parcelamento nem cartão, textos legais curtos | 110 a 113 (e atualiza 87, 98, 99 e 103) |
 
 ## 1. Django 6.1 com Python 3.14 — Etapa 1
 - **Escolha:** Django 6.1 (a versão instalada pelo `pip`), em Python 3.14.
@@ -644,6 +645,8 @@ O título de cada decisão indica a etapa do roteiro (CLAUDE.md) em que ela foi 
 - **Descartado:** devolver o estoque no momento do estorno (a peça ainda está com a cliente e poderia ser vendida de novo sem existir na loja); campo de texto livre para a dona "registrar" (o histórico do admin já grava quem e quando).
 
 ## 98. Parcelamento: regra geral na loja, limite opcional por produto, o menor vale no carrinho — v2 Etapa 6
+> **Substituída pela decisão 110 (v2 Etapa 7c): o parcelamento foi removido.** O texto abaixo é histórico.
+
 - **Escolha:**
   - **Regra geral** no `StoreSettings` (sem tabela nova): `max_installments` (padrão **3**, de 1 a 12) e `min_installment_value` (padrão **R$ 50,00**, mínimo aceito R$ 5,00). Os dois são editáveis no admin (decisão 57).
   - **Por produto:** `Product.max_installments`, opcional (de 1 a 12). **Vazio** = vale a regra geral. **Preenchido** = **substitui** a regra geral, para mais ou para menos (ex.: um conjunto de R$ 400 pode ter 6x mesmo com a regra geral em 3x).
@@ -654,6 +657,8 @@ O título de cada decisão indica a etapa do roteiro (CLAUDE.md) em que ela foi 
 - **Descartado:** nova tabela de configuração (o `StoreSettings` já existe); ação do admin com tela intermediária para "definir limite X" (a edição em lista resolve com menos código; pode entrar se a dona pedir); o limite por produto só poder diminuir (a dona quer poder oferecer mais parcelas num produto caro).
 
 ## 99. Cálculo das parcelas, política de juros e alinhamento com o Mercado Pago — v2 Etapa 6
+> **Substituída pela decisão 110 (v2 Etapa 7c): o parcelamento foi removido.** O texto abaixo é histórico.
+
 - **Função única:** `pedidos/installments.py::calculate_installments(total, max_installments=None)` devolve a lista de `InstallmentOption(number, amounts, total)`, de 1x até o maior número permitido. Sempre existe 1x. `total` precisa ser `Decimal` positivo (`float` dá `TypeError`).
 - **Centavos:** a parcela comum é `total ÷ n` **truncada** em centavos (`ROUND_DOWN`) e a **sobra vai para a primeira parcela**, então a soma é **exatamente** o total. Ex.: R$ 100,00 em 3x = 33,34 + 33,33 + 33,33. Arredondar cada parcela poderia dar R$ 99,99 ou R$ 100,01. Testado em vários totais e de 1x a 12x.
 - **Política de juros** (`StoreSettings.interest_policy`, decisão 56): `no_interest` (a loja absorve, **padrão**, o mais simples) ou `customer_pays`. O site **não calcula juros de gateway**: com "cliente paga" mostra só o número de parcelas, sem valor por parcela (o site não sabe a taxa). Valor definitivo: pergunta à dona.
@@ -775,3 +780,41 @@ O título de cada decisão indica a etapa do roteiro (CLAUDE.md) em que ela foi 
 - **Quando NÃO chama o gateway:** sem Pix gerado, pedido que não podia ser cancelado, ou sem Access Token no `.env` (cancela só o pedido).
 - **A expiração do pedido continua local** (decisão 88): não chama o Mercado Pago, porque o Pix vence sozinho no mesmo instante (decisão 103).
 - **Descartado:** cancelar no gateway **antes** do pedido (uma falha de rede impediria a cliente de cancelar); chamar o gateway dentro da transação (seguraria a trava esperando a rede).
+
+
+## 110. Só duas formas de comprar: Pix à vista ou WhatsApp; parcelamento e cartão removidos — v2 Etapa 7c
+- **Escolha:** a loja vende de **duas formas**: **Pix à vista** pelo site (Mercado Pago, decisões 100 a 109) ou **finalizar pelo WhatsApp**. O parcelamento (Etapa 6) foi **removido por completo**, e a **Etapa 8 (cartão) foi cancelada**.
+- **Removido:** `pedidos/installments.py`; os campos `Product.max_installments`, `StoreSettings.max_installments`, `min_installment_value` e `interest_policy` (migration `loja/0007`, que usa `RemoveField`); as colunas, a ação e o grupo "Parcelamento" do admin; a linha "ou em até Nx" da página do produto; o bloco "Pagamento" do checkout; o CSS; os testes da Etapa 6.
+- **Por quê:** é uma loja micro, ainda sem CNPJ (decisão 85), e parcelar exige regra de juros combinada com a conta do gateway (decisão 99), revisão jurídica da informação de juros (CDC, art. 52) e a integração do cartão. Pouco benefício para o risco e o trabalho. Com Pix e WhatsApp a loja já recebe e o código fica menor para o Kauan estudar.
+- **Sem dados reais:** como ainda não há dados em produção, os campos foram **apagados** com migration, sem preservar nada. Antes de aplicar, foi feito o backup do banco (README, "Backup antes de migrar").
+- **Mantido:** o webhook e a cobrança Pix não foram alterados, exceto o que a decisão 112 exige. O Pix já era sempre à vista. O enum `Payment.Method` continua só com Pix.
+- **Atualiza:** as decisões 98 e 99 (parcelamento) e a 56 e a 57 ficam **substituídas** nesta parte. Seus textos continuam abaixo como histórico.
+- **Descartado:** deixar o código do parcelamento "desligado" (código morto confunde quem estuda); manter só o cartão à vista (exigiria toda a Etapa 8 para um ganho pequeno).
+
+## 111. WhatsApp: botão, mensagem e "marcar como pago" pela dona — v2 Etapa 7c
+- **Botão "Finalizar pelo WhatsApp"** na tela do pedido aguardando pagamento, ao lado de "Pagar com Pix". É um **POST com CSRF** (`pedidos/views.py::finish_by_whatsapp`, URL `meus-pedidos/<id>/whatsapp/`), porque estende a reserva (decisão 112) e **muda dados**; depois redireciona para `https://wa.me/<WHATSAPP_NUMBER>?text=...`. O número vem de `WHATSAPP_NUMBER` (`.env`; mantido em inglês, padrão do projeto).
+- **Mensagem pronta** (`pedidos/whatsapp.py::build_finish_message`): nº do pedido, itens (nome, tamanho, quantidade, valor) e total com frete. **Sem nome, telefone nem endereço:** a mensagem viaja numa URL e o pedido completo já está no admin. Protege a privacidade da cliente (LGPD, minimização).
+- **Segurança:** só POST, só logada, pedido buscado em `request.user.orders` (404 para outra conta: contra IDOR). O clique **não** marca o pedido como pago.
+- **Como a dona marca como pago:** ação do admin **"Marcar como pago (acerto pelo WhatsApp)"** (`pedidos/admin.py`). Abre uma tela (`templates/admin/pedidos/mark_paid_manually.html`) que pede uma **observação obrigatória** (por exemplo, "Pix recebido no WhatsApp, comprovante conferido"). Ao confirmar: o pedido passa a "Pago" pela **tabela de transições** (só *aguardando pagamento*; nada de pular etapas), a observação vai para o campo `Order.manual_payment_note` (migration `pedidos/0006`, somente leitura no admin) e para o **histórico do admin** (quem e quando).
+- **Só pedido aguardando e dentro do prazo.** Pedido já expirado é pulado: o estoque voltou e a decisão é a da 108 (a dona decide com a cliente). Cada pedido é processado numa transação com `select_for_update`, então um webhook que confirme o mesmo pedido ao mesmo tempo não gera conflito.
+- **Se havia Pix pendente**, ele é cancelado no Mercado Pago (`cancel_pix_charge`, decisão 109) depois da transação. Assim a cliente não paga duas vezes. É melhor esforço: se o cancelamento falhar, um pagamento duplicado cai como "pedido já pago" no webhook, com aviso no log, e a dona estorna.
+- **Segurança:** só quem acessa o admin (2FA, decisão 76) pode marcar como pago, e o registro de quem fez fica no histórico. Continua **sem campo de status editável** (decisão 87).
+- **Descartado:** marcar como pago só pela alteração do status (sem observação: nada de rastro); campo de observação no histórico apenas (menos visível para a dona); botão automático por clique da cliente (qualquer um se declararia pago).
+
+## 112. Reserva estendida pelo WhatsApp e o Pix: a reserva nunca encolhe — v2 Etapa 7c
+- **Reserva do WhatsApp:** ao clicar em "Finalizar pelo WhatsApp", a reserva do pedido passa para `StoreSettings.whatsapp_reservation_minutes` (**padrão 720 = 12 horas, editável no admin**, de 30 a 2880 minutos). Isso acontece **uma única vez por pedido** (`Order.reservation_extended_at`), para ninguém segurar peças para sempre clicando de novo. E **nunca encurta** uma reserva que já é maior. Um pedido já vencido **não é reativado** (as peças podem ter voltado ao estoque).
+- **O problema (interação com a 7a):** o Pix, ao ser gerado, redefinia a reserva do pedido para o prazo do Pix (30 minutos). Se a cliente estendesse para 12 h pelo WhatsApp e depois clicasse em "Pagar com Pix", a reserva **encolheria** para 30 minutos.
+- **O comportamento escolhido:** ao gerar o Pix, a reserva fica com o **maior** dos dois prazos (`pagamentos/pix.py::start_pix_payment`: só grava `expires_at` se o do Pix for maior). O **Pix de 30 minutos vence sozinho** e o **pedido continua valendo** pelo resto da reserva. Pedido sem extensão se comporta como na 7a: o Pix renova a reserva para 30 minutos.
+- **Consequência: pode ser preciso um 2º Pix.** Se o Pix vence e o pedido ainda vale, a cliente precisa de um Pix novo. A regra antiga "um Pix por pedido" (a constraint única `one_payment_per_method`, que partia da decisão 103: "Pix expirado leva o pedido junto") deixou de valer. A constraint foi **removida** (migration `pagamentos/0004`) e o `start_pix_payment` cria um **novo `Payment`** quando o último está vencido, cancelado ou expirado (`Payment.pix_is_dead`). O `Payment` antigo fica no **histórico**: o webhook ainda o encontra pelo ID do gateway, então um pagamento feito no último segundo não se perde. O Pix que **ainda vale** continua sendo reaproveitado (sem cobrança duplicada). O detalhe do pedido mostra "Gerar um novo Pix"; a página do QR de um Pix vencido volta ao pedido.
+- **Segurança:** a chave de idempotência é nova a cada `Payment`, a trava do pedido (`select_for_update`) evita dois Pix criados por clique duplo, e o valor continua sendo conferido pelo webhook contra o total do pedido (decisão 107). Se um Pix antigo e um novo forem pagos, o 2º cai como "pedido já pago", com aviso no log.
+- **Atualiza a 103:** o prazo do Pix continua sendo o da reserva da loja (mínimo 30), mas a reserva **não** é mais forçada a coincidir com o Pix quando foi estendida. `cancel_pix_charge` agora cancela **todos** os Pix pendentes do pedido.
+- **Descartado:** encolher a reserva (a cliente perderia as peças em 30 minutos mesmo com o acerto em andamento); prolongar o Pix para 12 h (o Mercado Pago limita a validade e o QR ficaria "pendurado"); reaproveitar o mesmo `Payment` resetando os campos (perderia o histórico e um pagamento tardio do Pix antigo não seria encontrado).
+
+## 113. Textos legais curtos e aviso de aceite — v2 Etapa 7c
+- **Escolha:** Política de Privacidade e Termos de Uso foram **reescritos curtos**, em linguagem simples, para uma loja micro do interior de SP. Saíram o encarregado (DPO), as tabelas longas de base legal e os prazos em detalhe. Os textos continuam **rascunhos para revisão jurídica** (decisão 84).
+- **Mantido:** a **identificação do fornecedor** (Decreto 7.962/2013, art. 2º): nome, CNPJ quando houver, cidade/endereço, e-mail e WhatsApp, vindos de `STORE_LEGAL_NAME`, `STORE_CNPJ` e `STORE_ADDRESS` do `.env`. Enquanto estiverem vazios aparece `[A DEFINIR PELA DONA]`. **Nunca** se exibe CPF nem endereço residencial da dona. Mantidos também um **canal para pedidos sobre dados pessoais** (e-mail e WhatsApp), o **aceite versionado** (`Consent`, decisão 77) e os recursos de **exportar e excluir conta** (Minha conta). Nenhum recurso foi removido nem criado.
+- **Aviso de aceite**, no cadastro, no checkout e no topo dos dois textos: "Ao criar uma conta ou finalizar uma compra neste site, você concorda com os Termos de Uso e a Política de Privacidade." A caixa de aceite do cadastro continua (é ela que grava a versão e a data).
+- **Versões novas:** `PRIVACY_POLICY_VERSION` e `TERMS_VERSION` = `2026-11-28`. Aceites antigos continuam guardando a versão que a cliente leu.
+- **Prazos de retenção sem mexer no código:** o texto **não escreve número de prazo à mão**: usa as variáveis de `contas/legal.py` (`order_retention_years`, `unverified_days`, `login_attempt_days`, `delivered_active_days`), então nunca diverge do código nem do comando `limpar_dados_antigos`. Um teste confere. O prazo de backups ("até 30 dias", provisório) saiu do texto: virou "um tempo curto".
+- **Cartão e parcelas saíram dos textos:** a política só cita o Pix (Mercado Pago) e os Termos dizem que não há venda parcelada nem no cartão.
+- **Descartado:** apagar a identificação do fornecedor para "simplificar" (o Decreto 7.962 a exige); criar variável nova para CPF (o CLAUDE.md proíbe expor CPF da dona, e o site pode seguir sem CNPJ, decisão 85).

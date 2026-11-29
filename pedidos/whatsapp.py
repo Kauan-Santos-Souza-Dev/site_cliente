@@ -25,6 +25,26 @@ def build_message(order):
     return f'Olá! Quero falar sobre o meu pedido nº {order.pk} no site.'
 
 
+def build_finish_message(order):
+    """Texto para FINALIZAR o pedido pelo WhatsApp: nº, itens e total.
+
+    Sem nome, telefone nem endereço: a mensagem viaja numa URL e o pedido
+    completo já está salvo no site (a dona o vê no admin). Itens e total não
+    identificam a cliente.
+    """
+    lines = [f'Olá! Quero finalizar o pedido nº {order.pk} pelo WhatsApp.', '', 'Itens:']
+    for item in order.items.all():
+        lines.append(f'- {item.product_name} ({item.size}) x{item.quantity}: {format_brl(item.subtotal)}')
+    lines.append('')
+    lines.append(f'Total: {format_brl(order.total)}')
+    return '\n'.join(lines)
+
+
+def build_finish_whatsapp_url(order):
+    """Link wa.me com a mensagem de finalização pronta (quote() codifica o texto)."""
+    return f'https://wa.me/{settings.WHATSAPP_NUMBER}?text={quote(build_finish_message(order))}'
+
+
 def build_whatsapp_url(order):
     """Link wa.me com a mensagem pronta.
 

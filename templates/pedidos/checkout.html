@@ -49,6 +49,9 @@
           sobre ele. O pedido fica guardado na sua conta, em "Meus pedidos". Saiba mais na
           <a href="{% url 'privacy' %}">Política de Privacidade</a>.
         </p>
+        {# Aviso de aceite (decisão 113). O aceite versionado fica gravado no cadastro (model Consent). #}
+        <p class="texto-pequeno">Ao criar uma conta ou finalizar uma compra neste site, você concorda com os
+          <a href="{% url 'terms' %}">Termos de Uso</a> e a <a href="{% url 'privacy' %}">Política de Privacidade</a>.</p>
 
         <button class="botao botao--largo" type="submit">Confirmar pedido</button>
         <p class="campo__dica checkout__dica">As peças ficam reservadas por um tempo para você pagar. Se o pagamento não acontecer, o pedido expira e as peças voltam para a loja.</p>
@@ -87,27 +90,7 @@
         </details>
         {# json_script: entrega os dados ao JavaScript com segurança (escapa tudo, sem risco de injetar código). #}
         {{ shipping_table|json_script:"tabela-frete" }}
-        {% comment %}
-          Parcelas: só informação. A cliente escolhe na página do Mercado Pago
-          (Etapa 8). Valores são estimativa sobre os produtos, sem o frete.
-          Pix é sempre à vista.
-        {% endcomment %}
-        <div class="checkout__parcelas">
-          <h3 class="produto__subtitulo">Pagamento</h3>
-          <p><strong>Pix:</strong> à vista.</p>
-          {% with best=installments|last %}
-            <p><strong>Cartão:</strong>
-              {% if best.number > 1 %}em até {{ best.number }}x{% else %}à vista (1x){% endif %}.</p>
-            {% if best.number > 1 and best.amount %}
-              <ul class="lista-simples">
-                {% for option in installments %}
-                  <li>{{ option.number }}x de R$ {{ option.amount }}</li>
-                {% endfor %}
-              </ul>
-              <p class="texto-pequeno">Valores estimados sobre os produtos, sem o frete. O valor final é mostrado na página de pagamento.</p>
-            {% endif %}
-          {% endwith %}
-        </div>
+        <p class="texto-pequeno">Pagamento: <strong>Pix à vista</strong> ou finalização pelo WhatsApp, na página do pedido.</p>
         <p><a href="{% url 'cart_detail' %}">← Voltar ao carrinho</a></p>
       </aside>
     </div>

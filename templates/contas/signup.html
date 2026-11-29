@@ -41,6 +41,10 @@
         {% endif %}
       </div>
       {% endwith %}
+      {# Aviso de aceite (decisão 113): vale também para quem finaliza uma compra. #}
+      <p class="texto-pequeno">Ao criar uma conta ou finalizar uma compra neste site, você concorda com os
+        <a href="{% url 'terms' %}" target="_blank" rel="noopener">Termos de Uso</a> e a
+        <a href="{% url 'privacy' %}" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
 
       <p class="aviso-lgpd">Depois do cadastro, enviamos um link para o seu e-mail. Confirme por ele para poder finalizar compras.</p>
       <button class="botao botao--largo" type="submit">Criar conta</button>

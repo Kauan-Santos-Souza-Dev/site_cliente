@@ -9,17 +9,15 @@ from carrinho.cart import Cart
 from contas.decorators import verified_email_required
 from loja.models import StoreSettings
 from pagamentos import gateway
-from pagamentos.models import Payment
-from pagamentos.pix import cancel_pix_charge
+from pagamentos.pix import cancel_pix_charge, latest_pix_payment
 
 from .checkout import OutOfStockError, create_order
 from .forms import CheckoutForm
-from .installments import calculate_installments, get_installment_limit
 from .models import ShippingRate
 from .rate_limit import register_order, too_many_orders
-from .reservations import cancel_order_by_customer, expire_overdue_orders
+from .reservations import cancel_order_by_customer, expire_overdue_orders, extend_reservation_for_whatsapp
 from .shipping import ShippingUnavailableError, shipping_table
-from .whatsapp import build_whatsapp_url
+from .whatsapp import build_finish_whatsapp_url, build_whatsapp_url
 
 
 @verified_email_required
@@ -84,12 +82,6 @@ def checkout(request):
         # frete cobrado é calculado de novo no servidor, em create_order().
         'shipping_table': shipping_table(),
         'shipping_rates': ShippingRate.objects.order_by('state'),
-        # Parcelas no cartão: só INFORMAÇÃO (estimativa sobre o valor dos produtos,
-        # sem frete). O limite de verdade é calculado de novo no servidor, sobre o
-        # total do pedido, quando o pagamento for criado (Etapa 8, decisão 99).
-        'installments': calculate_installments(
-            items_total, get_installment_limit([item['product'] for item in items])
-        ),
         'free_shipping_threshold': StoreSettings.load().free_shipping_threshold,
     }
     return render(request, 'pedidos/checkout.html', context)
@@ -119,15 +111,37 @@ def order_detail(request, pk):
     order = get_object_or_404(
         request.user.orders.prefetch_related('items'), pk=pk
     )
+    # Pix (v2 Etapa 7): o botão só aparece com o Mercado Pago configurado. Se há um
+    # Pix que ainda vale, o botão leva de volta ao QR Code; se o último venceu
+    # (reserva estendida pelo WhatsApp), o botão gera um Pix novo (decisão 112).
+    last_pix = latest_pix_payment(order)
+    pix_valid = last_pix is not None and bool(last_pix.pix_code) and not last_pix.pix_is_dead()
     context = {
         'order': order,
         'whatsapp_url': build_whatsapp_url(order),
-        # Pix (v2 Etapa 7): o botão só aparece com o Mercado Pago configurado;
-        # se o Pix já foi gerado, o botão leva de volta ao QR Code.
         'online_payment_available': gateway.is_configured(),
-        'pix_payment': order.payments.filter(method=Payment.Method.PIX).exclude(pix_code='').first(),
+        'pix_payment': last_pix if pix_valid else None,
+        'pix_expired': last_pix is not None and last_pix.pix_is_dead(),
     }
     return render(request, 'pedidos/order_detail.html', context)
+
+
+@login_required
+@require_POST
+def finish_by_whatsapp(request, pk):
+    """Botão "Finalizar pelo WhatsApp": estende a reserva e abre o WhatsApp da loja.
+
+    Por que POST e não um simples link? Estender a reserva MUDA dados (decisão
+    110); um link ou um robô não pode fazer isso. O CSRF do Django protege o POST.
+    A busca é pela conta logada (contra IDOR): pedido de outra cliente dá 404.
+    O pedido NÃO vira "pago" aqui: quem marca é a dona, no admin (decisão 111).
+    """
+    expire_overdue_orders(user=request.user)
+    order = get_object_or_404(request.user.orders.prefetch_related('items'), pk=pk)
+    if not extend_reservation_for_whatsapp(request.user, order.pk):
+        messages.error(request, f'O pedido nº {order.pk} não aguarda mais pagamento.')
+        return redirect('order_detail', pk=order.pk)
+    return redirect(build_finish_whatsapp_url(order))
 
 
 @login_required

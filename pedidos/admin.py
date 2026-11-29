@@ -1,9 +1,35 @@
 """Painel de pedidos e de frete para a dona da loja."""
 
+from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin import helpers
+from django.db import transaction
+from django.template.response import TemplateResponse
+from django.utils import timezone
+
+from pagamentos import gateway
+from pagamentos.pix import cancel_pix_charge
 
 from .models import Order, OrderItem, ShippingRate
 from .whatsapp import format_brl
+
+
+class ManualPaymentForm(forms.Form):
+    """Pede a observação obrigatória de "marcar como pago" (decisão 111)."""
+
+    note = forms.CharField(
+        label='Observação (obrigatória)',
+        max_length=500,
+        widget=forms.Textarea(attrs={'rows': 3}),
+        help_text='Como o pagamento foi conferido. Ex.: "Pix recebido no WhatsApp, comprovante conferido".',
+    )
+
+    def clean_note(self):
+        """Recusa observação só com espaços."""
+        note = self.cleaned_data['note'].strip()
+        if not note:
+            raise forms.ValidationError('Escreva como o pagamento foi conferido.')
+        return note
 
 
 class OrderItemInline(admin.TabularInline):
@@ -31,8 +57,10 @@ class OrderAdmin(admin.ModelAdmin):
     tabela de transições do model: "Marcar como enviado", "Marcar como
     entregue" e "Cancelar". A ação "Devolver peças ao estoque" (decisão 97)
     não muda o status: só devolve o estoque de um estorno de peça enviada.
-    Não existe "marcar como pago": quem confirma pagamento é o gateway
-    (Etapas 7 e 8). Assim nenhum clique por engano vira "pago".
+    "Pago" tem DOIS caminhos: o webhook do Mercado Pago (Pix) ou a ação
+    "Marcar como pago (acerto pelo WhatsApp)", que exige uma observação e
+    fica no histórico do pedido (decisão 111). Não há campo de status para
+    editar, então nenhum clique solto vira "pago".
     """
 
     list_display = ('id', 'customer_name', 'user', 'created_at', 'total_display', 'status', 'expires_at')
@@ -45,15 +73,17 @@ class OrderAdmin(admin.ModelAdmin):
     # lateral por data acima funciona sem isso. Ver DECISIONS.md.
     readonly_fields = (
         'user', 'status', 'shipping_cost', 'total_display',
-        'expires_at', 'shipped_at', 'delivered_at', 'stock_restored_at',
+        'expires_at', 'reservation_extended_at', 'manual_payment_note',
+        'shipped_at', 'delivered_at', 'stock_restored_at',
         'created_at', 'updated_at',
     )
     inlines = [OrderItemInline]
-    actions = ['mark_shipped', 'mark_delivered', 'cancel_orders', 'restore_stock_action']
+    actions = ['mark_paid_manually', 'mark_shipped', 'mark_delivered', 'cancel_orders', 'restore_stock_action']
     fieldsets = (
         ('Pedido', {'fields': (
             'user', 'status', 'shipping_cost', 'total_display',
-            'expires_at', 'shipped_at', 'delivered_at', 'stock_restored_at',
+            'expires_at', 'reservation_extended_at', 'manual_payment_note',
+            'shipped_at', 'delivered_at', 'stock_restored_at',
             'created_at', 'updated_at',
         )}),
         ('Entrega', {'fields': (
@@ -117,6 +147,67 @@ class OrderAdmin(admin.ModelAdmin):
             self.message_user(
                 request,
                 f'{skipped} pedido(s) pulado(s): o status atual não permite essa mudança.',
+                messages.WARNING,
+            )
+
+    @admin.action(description='Marcar como pago (acerto pelo WhatsApp)')
+    def mark_paid_manually(self, request, queryset):
+        """Marca como pago os pedidos aguardando pagamento que a dona já recebeu por fora.
+
+        Fluxo em duas telas (padrão do Django admin): ao escolher a ação, abre uma
+        página que pede a observação; ao confirmar (POST com "apply"), aplica.
+        A observação é obrigatória e fica no pedido e no histórico do admin.
+        """
+        form = ManualPaymentForm(request.POST if 'apply' in request.POST else None)
+        if 'apply' in request.POST and form.is_valid():
+            self.apply_manual_payment(request, queryset, form.cleaned_data['note'])
+            return None
+        context = {
+            **self.admin_site.each_context(request),
+            'title': 'Marcar como pago (acerto pelo WhatsApp)',
+            'opts': self.model._meta,
+            'form': form,
+            'orders': queryset,
+            'action_name': 'mark_paid_manually',
+            'action_checkbox_name': helpers.ACTION_CHECKBOX_NAME,
+        }
+        return TemplateResponse(request, 'admin/pedidos/mark_paid_manually.html', context)
+
+    def apply_manual_payment(self, request, queryset, note):
+        """Marca cada pedido elegível como pago, com a observação, e cancela o Pix pendente.
+
+        Só vale para pedido AGUARDANDO pagamento e DENTRO do prazo: se já
+        expirou, o estoque voltou e a decisão é outra (decisão 108). Cada pedido
+        tem a sua transação com trava (select_for_update), como nas outras ações:
+        se o webhook confirmar o mesmo pedido ao mesmo tempo, quem chega depois
+        relê o status novo e pula.
+        """
+        paid = skipped = 0
+        paid_orders = []
+        for pk in list(queryset.values_list('pk', flat=True)):
+            with transaction.atomic():
+                order = Order.objects.select_for_update().get(pk=pk)
+                if order.status != Order.Status.AWAITING_PAYMENT or (
+                    order.expires_at is not None and order.expires_at <= timezone.now()
+                ):
+                    skipped += 1
+                    continue
+                order.status = Order.Status.PAID
+                order.manual_payment_note = note
+                order.save()
+                self.log_change(request, order, f'Marcado como pago manualmente (WhatsApp). Observação: {note}')
+                paid_orders.append(order)
+                paid += 1
+        # Fora da transação (chama a rede): se havia um Pix pendente, cancela no
+        # Mercado Pago para a cliente não pagar duas vezes. "Melhor esforço".
+        if gateway.is_configured():
+            for order in paid_orders:
+                cancel_pix_charge(order)
+        self.message_user(request, f'{paid} pedido(s) marcado(s) como pago.', messages.SUCCESS)
+        if skipped:
+            self.message_user(
+                request,
+                f'{skipped} pedido(s) pulado(s): só vale para pedido aguardando pagamento e ainda dentro do prazo.',
                 messages.WARNING,
             )
 

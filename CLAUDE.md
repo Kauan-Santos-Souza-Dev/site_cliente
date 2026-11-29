@@ -9,7 +9,7 @@ Lema da loja: "Operando Deus quem impedirá".
 **Contexto:** o site é projeto de portfólio do Kauan, feito para uma loja micro que **ainda não tem CNPJ**; a dona pretende abrir CNPJ no futuro. Seguir sem CNPJ por enquanto é decisão consciente do Kauan e da dona (decisão 85). O site já fica pronto para receber a identificação do fornecedor pelo `.env`, e as pendências de produção estão na decisão 69.
 
 **Versões:** a v1 (catálogo, carrinho, pedido pelo WhatsApp) está concluída e marcada com a tag `v1.0`.
-A **v2** (pagamento online, contas de clientes e parcelamento) é desenvolvida na branch `v2`.
+A **v2** (pagamento por Pix, contas de clientes e finalização pelo WhatsApp; sem parcelamento nem cartão, decisão 110) é desenvolvida na branch `v2`.
 
 ## Como trabalhar comigo (regras mais importantes)
 1. **Trabalhe em etapas pequenas e pare ao fim de cada uma.** Entregue o resumo de fim de etapa (abaixo) e espere minha aprovação antes de seguir.
@@ -37,7 +37,7 @@ Atualize também a seção "Fluxo de cada parte" do `README.md` com a etapa conc
 - Comentários didáticos: explique o *porquê*, não só o *quê*. Em trechos de Django que um iniciante estranharia (migrations, `select_related`, sessão, CSRF, `transaction.atomic`, `AUTH_USER_MODEL`, webhooks), explique o conceito em poucas linhas.
 - Toda função, classe e model com docstring curta.
 - Código legível acima de código curto. Funções pequenas, uma responsabilidade cada.
-- Dinheiro **sempre** em `Decimal`/`DecimalField`, nunca `float` (inclusive no cálculo de parcelas e na comparação com o valor pago informado pelo gateway).
+- Dinheiro **sempre** em `Decimal`/`DecimalField`, nunca `float` (inclusive na comparação com o valor pago informado pelo gateway).
 - Mantenha o `README.md` atualizado: como instalar, rodar, estrutura de pastas e fluxo de cada parte.
 
 ## Stack
@@ -56,7 +56,7 @@ Atualize também a seção "Fluxo de cada parte" do `README.md` com a etapa conc
 - `carrinho/` — carrinho na sessão do Django.
 - `pedidos/` — pedido, itens, checkout, frete e mensagem do WhatsApp.
 - `contas/` (v2) — usuário customizado (login por e-mail), cadastro, login, "Minha conta", LGPD.
-- `pagamentos/` (v2) — integração com o gateway, Pix, cartão, webhook, configuração de parcelamento.
+- `pagamentos/` (v2) — integração com o gateway, Pix e webhook (sem cartão nem parcelamento, decisão 110).
 - `templates/`, `static/` (logo, CSS, JS), `media/` (fotos enviadas pelo admin).
 - `assets/` — logo e fotos originais dos produtos, fornecidas pela loja. Não é servida pelo Django.
 
@@ -87,16 +87,15 @@ Atualize também a seção "Fluxo de cada parte" do `README.md` com a etapa conc
 ## Escopo da v2
 1. **Pagamento online via gateway**
    - **Pix com QR Code dinâmico** (cobrança imediata) e confirmação automática por webhook. **Não** é o "Pix Automático" do Banco Central (cobrança recorrente): esse produto não deve ser usado.
-   - **Cartão de crédito**, com parcelamento.
+   - ~~Cartão de crédito, com parcelamento~~ **Cancelado** (decisão 110). A alternativa ao Pix é **finalizar pelo WhatsApp**, e a dona marca o pedido como pago no admin com uma observação (decisão 111).
 2. **Contas de clientes:** cadastro, login, logout, verificação de e-mail, redefinição de senha, "Minha conta" (ver, corrigir, exportar e excluir dados).
-3. **Parcelamento configurável no admin:** regra geral da loja (máximo de parcelas, valor mínimo da parcela, política de juros) e campo opcional no `Product` que **sobrescreve** a regra geral. Num carrinho com vários produtos, vale o **menor** limite entre os itens.
+3. ~~**Parcelamento configurável no admin**~~ **Removido** (decisão 110, v2 Etapa 7c): a loja vende só no **Pix à vista** ou **finalizando pelo WhatsApp**. Não há parcelas nem cartão (a Etapa 8 foi cancelada).
 4. **Pedido ligado à conta**, novos status com transições permitidas, **reserva de estoque com expiração** para pedidos não pagos, frete e página "Meus pedidos".
 
 ### Decisões de negócio da v2 (decisões 53 a 63 no `DECISIONS.md`)
 - **Frete:** tabela fixa por região/UF + frete grátis acima de um valor, **tudo editável no admin**, nenhum valor fixo no código. Os dados iniciais são exemplos **marcados como provisórios**. Melhor Envio/Correios fora da v2.
 - **Conta:** a visitante navega e monta o carrinho sem conta; a **conta é obrigatória só no checkout**. O carrinho sobrevive ao login **e** ao cadastro.
-- **Juros do parcelamento:** ainda não decididos pela dona. Ficam como **configuração** no `StoreSettings`; **perguntar o valor na v2 Etapa 6**. O "sem juros" do Mercado Pago é configurado na conta do gateway, e o site precisa ficar alinhado com ela.
-- **Parcelas:** padrão inicial **até 3x**, **parcela mínima R$ 50,00**, ambos editáveis no admin (máximo sobrescrevível por produto; no carrinho vale o menor).
+- **Juros e parcelas:** não existem mais (decisão 110): a loja não parcela.
 - **Pix:** expira em **30 minutos** (configurável); ao expirar, o pedido vira "expirado" e o estoque volta.
 - **CPF:** **não armazenar**. Se o Pix exigir, pedir no pagamento e enviar direto ao gateway. Confirmar no sandbox (v2 Etapa 7) e avisar o Kauan.
 - **Troca e estorno:** mínimo legal do CDC (art. 49): desistência em até 7 dias corridos após o recebimento, devolução integral (inclusive frete), frete de devolução por conta da loja. **Estorno total pelo admin.** Prazos além do legal e troca de tamanho são política a definir pela dona: textos como **rascunho marcado para revisão jurídica**.
@@ -141,7 +140,7 @@ Atualize também a seção "Fluxo de cada parte" do `README.md` com a etapa conc
 - Número e e-mail ficam em variáveis de ambiente/configuração, não espalhados pelos templates.
 
 ## Testes
-Testes simples com `django.test.TestCase`, comentados. Gateway sempre simulado. Além dos da v1 (carrinho, pedido, API), a v2 cobre: cadastro/login (sem enumeração de e-mail), carrinho após login, IDOR em pedidos e dados, cálculo de parcelas, reserva e expiração de estoque, webhook (assinatura inválida, repetição, valor divergente). **Rode a suíte inteira ao fim de cada etapa.**
+Testes simples com `django.test.TestCase`, comentados. Gateway sempre simulado. Além dos da v1 (carrinho, pedido, API), a v2 cobre: cadastro/login (sem enumeração de e-mail), carrinho após login, IDOR em pedidos e dados, reserva e extensão pelo WhatsApp, reserva e expiração de estoque, webhook (assinatura inválida, repetição, valor divergente). **Rode a suíte inteira ao fim de cada etapa.**
 
 ## Etapas do roteiro da v2
 1. Preparação e decisões: tag `v1.0`, branch `v2`, este CLAUDE.md, comparação de gateways, perguntas de negócio, roteiro e dependências. (Sem código de funcionalidade.)
@@ -149,9 +148,9 @@ Testes simples com `django.test.TestCase`, comentados. Gateway sempre simulado. 
 3. Segurança da conta: verificação de e-mail, redefinição de senha (e-mail no console em desenvolvimento), bloqueio de tentativas repetidas de login, admin reforçado (2FA e grupos de permissão).
 4. LGPD: consentimento registrado, Política de Privacidade e Termos de Uso, aviso de cookies, "Minha conta" (ver, corrigir, exportar, excluir/anonimizar), prazos de retenção.
 5. Pedido ligado à conta, novos status e transições, reserva de estoque com expiração, frete, "Meus pedidos".
-6. Parcelamento no admin: configuração geral da loja + sobrescrita por produto + função única e testada de cálculo das parcelas.
+6. ~~Parcelamento no admin~~ **Removido** na v2 Etapa 7c (decisão 110).
 7. Pagamento com Pix: cobrança no gateway, QR Code e "copia e cola", status atualizado na tela, webhook seguro e idempotente, expiração.
-8. Pagamento com cartão parcelado: checkout hospedado/tokenização, parcelas da Etapa 6, webhook, recusa com mensagem clara, estorno básico pelo admin.
+8. ~~Pagamento com cartão parcelado~~ **Cancelada** (decisão 110). O roteiro segue na Etapa 9 (revisão final).
 9. Revisão final: lista de ameaças e onde cada uma é tratada, `check --deploy`, README (fluxos e checklist sandbox → produção), DECISIONS.md.
 
 ## Fora do escopo da v2 (não implementar)

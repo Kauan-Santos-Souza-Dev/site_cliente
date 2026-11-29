@@ -26,7 +26,7 @@ from pedidos.reservations import expire_overdue_orders
 
 from . import gateway
 from .models import Payment
-from .pix import PixNotAllowed, start_pix_payment
+from .pix import PixNotAllowed, latest_pix_payment, start_pix_payment
 from .webhook import process_order_notification
 
 logger = logging.getLogger('pagamentos')
@@ -81,8 +81,12 @@ def pix_page(request, pk):
     """
     expire_overdue_orders(user=request.user)
     order = get_object_or_404(request.user.orders.prefetch_related('items'), pk=pk)
-    payment = order.payments.filter(method=Payment.Method.PIX).exclude(pix_code='').first()
-    if payment is None:
+    payment = latest_pix_payment(order)
+    if payment is None or not payment.pix_code:
+        return redirect('order_detail', pk=order.pk)
+    if order.is_awaiting_payment and payment.pix_is_dead():
+        # Reserva estendida pelo WhatsApp: o pedido vale, mas este Pix venceu.
+        messages.info(request, 'Este Pix venceu. Gere um novo Pix para pagar.')
         return redirect('order_detail', pk=order.pk)
     context = {
         'order': order,

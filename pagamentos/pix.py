@@ -8,8 +8,14 @@ gateway, para nunca ultrapassar os N minutos de validade do Pix.
 Por que a reserva é renovada?
 O Pix é gerado DEPOIS do checkout (a cliente pode demorar a clicar em
 "Pagar com Pix"). Sem renovar, ela poderia receber um Pix de 30 minutos
-para um pedido que expira em 5. Como existe um Pix só por pedido, a
-renovação acontece uma única vez.
+para um pedido que expira em 5.
+
+NUNCA encurtar a reserva (decisão 112):
+Se a cliente estendeu a reserva pelo "Finalizar pelo WhatsApp" (12 horas) e
+depois gera o Pix, a reserva fica com o MAIOR dos dois prazos. O Pix de 30
+minutos vence sozinho e o pedido continua valendo; se a cliente voltar e o
+Pix já tiver vencido, é gerado um Pix novo (um novo Payment; o antigo fica
+no histórico).
 """
 
 import logging
@@ -54,6 +60,11 @@ def _lock_order_awaiting_payment(order_id, now):
     return order
 
 
+def latest_pix_payment(order):
+    """O Pix mais recente do pedido (ou None). Os anteriores ficam só de histórico."""
+    return order.payments.filter(method=Payment.Method.PIX).order_by('-created_at', '-pk').first()
+
+
 def start_pix_payment(order):
     """Gera (ou reaproveita) a cobrança Pix do pedido e devolve o Payment.
 
@@ -74,12 +85,15 @@ def start_pix_payment(order):
     # Passo 1
     with transaction.atomic():
         locked_order = _lock_order_awaiting_payment(order.pk, timezone.now())
-        payment, _created = Payment.objects.get_or_create(
-            order=locked_order, method=Payment.Method.PIX,
-            defaults={'amount': locked_order.total},
-        )
-        if payment.status != Payment.Status.CREATING:
-            return payment  # o Pix já foi gerado: reaproveita
+        payment = latest_pix_payment(locked_order)
+        if payment is None or payment.pix_is_dead(timezone.now()):
+            # Primeiro Pix do pedido, ou o anterior venceu (reserva estendida):
+            # cria uma cobrança nova, com chave de idempotência nova.
+            payment = Payment.objects.create(
+                order=locked_order, method=Payment.Method.PIX, amount=locked_order.total,
+            )
+        elif payment.status != Payment.Status.CREATING:
+            return payment  # o Pix ainda vale (ou já foi resolvido): reaproveita
 
     # Passo 2
     minutes = pix_minutes()
@@ -108,10 +122,13 @@ def start_pix_payment(order):
         payment.expires_at = requested_at + timedelta(minutes=minutes)
         payment.qr_code_base64 = charge.qr_code_base64
         payment.save()
-        # Renova a reserva (uma vez só) se o pedido ainda aguarda. Se ele foi
-        # cancelado nesse meio-tempo, não mexe: um pagamento que chegue mesmo
-        # assim vira estorno (v2 Etapa 7b).
-        if locked_order.status == Order.Status.AWAITING_PAYMENT:
+        # Renova a reserva se o pedido ainda aguarda, mas SÓ PARA MAIS: nunca
+        # encurta uma reserva já estendida pelo WhatsApp (decisão 112). Se ele
+        # foi cancelado nesse meio-tempo, não mexe: um pagamento que chegue
+        # mesmo assim vira "pago após expirar" (v2 Etapa 7b).
+        if locked_order.status == Order.Status.AWAITING_PAYMENT and (
+            locked_order.expires_at is None or payment.expires_at > locked_order.expires_at
+        ):
             locked_order.expires_at = payment.expires_at
             locked_order.save(update_fields=['expires_at', 'updated_at'])
 
@@ -137,24 +154,27 @@ def cancel_pix_charge(order):
     a rede). Depois, com trava, só muda o Payment se ele ainda estiver
     "pendente": se um webhook de pagamento chegou no meio-tempo, ele vence.
     """
-    payment = (
+    pending = list(
         order.payments
         .filter(method=Payment.Method.PIX, status=Payment.Status.PENDING)
         .exclude(gateway_order_id='')
-        .first()
     )
-    if payment is None:
+    if not pending:
         return False  # o Pix nem chegou a ser gerado
-    try:
-        gateway.cancel_order(payment.gateway_order_id)
-    except gateway.GatewayError:
-        logger.warning('Pix do pedido %s não foi cancelado no Mercado Pago.', order.pk)
-        return False
-    with transaction.atomic():
-        Order.objects.select_for_update().get(pk=order.pk)  # mesma ordem de travas do webhook
-        locked = Payment.objects.select_for_update().get(pk=payment.pk)
-        if locked.status == Payment.Status.PENDING:
-            locked.status = Payment.Status.CANCELLED
-            locked.save(update_fields=['status', 'updated_at'])
-    logger.info('Pix do pedido %s cancelado no Mercado Pago.', order.pk)
-    return True
+    cancelled_any = False
+    # Normalmente é um só; pode haver mais de um se um Pix venceu e outro foi gerado.
+    for payment in pending:
+        try:
+            gateway.cancel_order(payment.gateway_order_id)
+        except gateway.GatewayError:
+            logger.warning('Pix do pedido %s não foi cancelado no Mercado Pago.', order.pk)
+            continue
+        with transaction.atomic():
+            Order.objects.select_for_update().get(pk=order.pk)  # mesma ordem de travas do webhook
+            locked = Payment.objects.select_for_update().get(pk=payment.pk)
+            if locked.status == Payment.Status.PENDING:
+                locked.status = Payment.Status.CANCELLED
+                locked.save(update_fields=['status', 'updated_at'])
+        cancelled_any = True
+        logger.info('Pix do pedido %s cancelado no Mercado Pago.', order.pk)
+    return cancelled_any

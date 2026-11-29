@@ -4,7 +4,8 @@ Site de uma loja de roupas femininas (vestidos, saias e conjuntos) com temática
 Lema: *"Operando Deus quem impedirá"*. Projeto da Fidela Web, feito em Python, Django e Django REST Framework.
 
 > Status: **v1 concluída** (etapas 1 a 8, tag `v1.0`). **v2 em desenvolvimento** na branch `v2`
-> (pagamento online, contas de clientes e parcelamento): etapas 1 a 5 de 9 concluídas.
+> (pagamento por Pix, contas de clientes e finalização pelo WhatsApp): etapas 1 a 7 concluídas; a Etapa 6 (parcelamento) foi
+> removida e a Etapa 8 (cartão) cancelada (decisão 110).
 > ⚠️ **A v2 ainda não pode ir ao ar** (faltam o pagamento e a revisão final; o e-mail ainda sai só no console;
 > o frete tem valores provisórios).
 > O roteiro completo está no [CLAUDE.md](CLAUDE.md) e as decisões técnicas em [DECISIONS.md](DECISIONS.md).
@@ -13,7 +14,7 @@ Lema: *"Operando Deus quem impedirá"*. Projeto da Fidela Web, feito em Python, 
 | Versão | Onde está | O que tem |
 |---|---|---|
 | v1.0 | tag `v1.0` (`git switch --detach v1.0` para ver) | Catálogo, carrinho na sessão, pedido enviado pelo WhatsApp, API de leitura, admin |
-| v2 | branch `v2` | Tudo da v1 + contas de clientes, Pix, cartão parcelado e parcelamento configurável (em andamento) |
+| v2 | branch `v2` | Tudo da v1 + contas de clientes, Pix e finalização pelo WhatsApp (sem cartão nem parcelamento; em andamento) |
 
 ## Requisitos
 - Python 3.12 ou superior (desenvolvido com 3.14)
@@ -160,9 +161,8 @@ PROJETO/
 │   ├── models.py      # Order (conta, status e transições), OrderItem, ShippingRate, active_orders
 │   ├── checkout.py    # create_order: carrinho -> pedido com frete e reserva (transaction.atomic)
 │   ├── shipping.py    # calculate_shipping: tabela por UF + frete grátis
-│   ├── installments.py # calculate_installments e get_installment_limit: parcelas do cartão
 │   ├── reservations.py # expira pedidos não pagos e devolve o estoque
-│   ├── whatsapp.py    # format_brl e link wa.me "falar sobre o pedido"
+│   ├── whatsapp.py    # format_brl, link wa.me "falar sobre o pedido" e mensagem de "finalizar pelo WhatsApp"
 │   ├── forms.py       # CheckoutForm (telefone e CEP só com dígitos)
 │   ├── views.py       # checkout, Meus pedidos e detalhe do pedido
 │   ├── rate_limit.py  # limite de pedidos por IP (anti-robô)
@@ -510,8 +510,8 @@ Vazias, mostram "[A DEFINIR PELA DONA]" (o rodapé não mostra nada). Nunca colo
 | De \ Para | pago | expirado | cancelado | enviado | estornado |
 |---|---|---|---|---|---|
 | **aguardando pagamento** | gateway (Etapas 7/8) | prazo vencido | admin | — | — |
-| **pago** | — | — | — | admin | estorno (Etapa 8) |
-| **enviado** | — | — | — | — | estorno (Etapa 8) |
+| **pago** | — | — | — | admin | estorno (sem ação no admin) |
+| **enviado** | — | — | — | — | estorno (sem ação no admin) |
 | **expirado, cancelado, estornado** | finais | | | | |
 
 O estoque volta em: aguardando → expirado, aguardando → cancelado e pago → estornado. No estorno de pedido
@@ -577,9 +577,9 @@ GET /pedido/meus-pedidos/7/ → pedidos/urls.py → views.order_detail (@login_r
 | De \ Para | pago | expirado | cancelado | enviado | entregue | estornado |
 |---|---|---|---|---|---|---|
 | **aguardando pagamento** | gateway (Etapas 7/8) | prazo vencido | admin ou a própria cliente | — | — | — |
-| **pago** | — | — | — | admin | — | estorno (Etapa 8) |
-| **enviado** | — | — | — | — | admin | estorno (Etapa 8) |
-| **entregue** | — | — | — | — | — | estorno (Etapa 8) |
+| **pago** | — | — | — | admin | — | estorno (sem ação no admin) |
+| **enviado** | — | — | — | — | admin | estorno (sem ação no admin) |
+| **entregue** | — | — | — | — | — | estorno (sem ação no admin) |
 | **expirado, cancelado, estornado** | finais | | | | | |
 
 - O estoque volta sozinho em: aguardando → expirado, aguardando → cancelado e pago → estornado.
@@ -602,44 +602,34 @@ POST /pedido/meus-pedidos/7/cancelar/ → config/urls.py → pedidos/urls.py →
   → messages + redirect /pedido/meus-pedidos/ → templates/pedidos/my_orders.html
 ```
 
-### Parcelamento no cartão (apps `loja/` e `pedidos/`) — v2 etapa 6
-O admin escolhe quantas parcelas são possíveis e se o limite vale para todos os produtos ou só para um
-(decisões 98 e 99). **O site só mostra as opções e (na Etapa 8) envia o limite ao Mercado Pago; quem divide e cobra é o
-gateway.** Os valores mostrados são **estimativa**. Pix é sempre à vista.
+### Só Pix ou WhatsApp (apps `pedidos/`, `pagamentos/` e `loja/`) — v2 etapa 7c
+A loja vende de **duas formas**: **Pix à vista** pelo site ou **finalizar pelo WhatsApp** (decisões 110 a 113).
+**Não há parcelamento nem cartão:** a Etapa 6 (parcelamento) foi removida por completo e a Etapa 8 (cartão) foi cancelada.
 
-**Como configurar (admin):**
-- **Configuração da loja → Parcelamento no cartão:** máximo de parcelas (padrão 3, de 1 a 12), valor mínimo da parcela
-  (padrão R$ 50,00) e política de juros (padrão "a loja absorve").
-- **Produtos → coluna "máximo de parcelas":** editável direto na lista (botão "Salvar"). Vazio = regra geral; preenchido =
-  vale só para aquele produto, para mais ou para menos. A ação **"Voltar à regra geral de parcelas da loja"** limpa os marcados.
-- **Carrinho com vários produtos:** vale o **menor** limite entre os itens, e a parcela mínima ainda limita o resultado.
+**Na tela do pedido aguardando pagamento** há dois botões: "Pagar com Pix" e "Finalizar pelo WhatsApp".
 
-| Carrinho | Limite dos produtos | Resultado |
-|---|---|---|
-| R$ 300 | geral (3) | até 3x (R$ 100 cada) |
-| R$ 120 | geral (3) | até **2x** (a parcela mínima de R$ 50 vence) |
-| R$ 120 | um produto com 10x | até **2x** (a parcela mínima vence o limite do produto) |
-| R$ 600 | um com 6x + um sem limite (geral 3) | até **3x** (o menor limite vale) |
-| R$ 30 | qualquer | só 1x |
-
-**Centavos:** a soma das parcelas é sempre exatamente o total. A parcela comum é truncada em centavos e a sobra fica na
-primeira: R$ 100,00 em 3x = 33,34 + 33,33 + 33,33.
-
-**Caminho do checkout (GET):**
+**Finalizar pelo WhatsApp (POST):**
 ```
-GET /pedido/finalizar/ → config/urls.py → pedidos/urls.py → pedidos/views.py::checkout
-  → Cart(request).items()                                    itens com o produto de cada um
-  → installments.get_installment_limit(produtos)             menor limite: Product.max_installments ou StoreSettings
-  → installments.calculate_installments(total dos produtos, limite)
-       → StoreSettings.load()                                parcela mínima e política de juros
-  → templates/pedidos/checkout.html                          "Pix: à vista / Cartão: em até Nx" + estimativa
+POST /pedido/meus-pedidos/<id>/whatsapp/ → config/urls.py → pedidos/urls.py → pedidos/views.py::finish_by_whatsapp
+  → @login_required + get_object_or_404(request.user.orders, pk=id)     404 se não for da conta (IDOR)
+  → reservations.extend_reservation_for_whatsapp(user, id)             trava o pedido; estende UMA vez; nunca encurta
+       → StoreSettings.whatsapp_reservation_minutes                     padrão 720 (12 h), editável no admin
+  → whatsapp.build_finish_whatsapp_url(order)                          wa.me/<WHATSAPP_NUMBER>?text=nº, itens e total
+  → redirect para o WhatsApp                                           sem nome, telefone nem endereço na URL
 ```
-A página do produto (`loja/views.py::product_detail`) usa as mesmas duas funções para a linha "ou em até Nx no cartão".
+O clique **não** marca o pedido como pago.
 
-**Antes de aplicar a migration `loja/0005_parcelamento`** (4 `AddField`), faça o backup do banco (veja "Backup antes de migrar").
+**A dona marca como pago (admin):** em *Pedidos*, selecione o pedido e use a ação **"Marcar como pago (acerto pelo
+WhatsApp)"**. A tela seguinte exige uma **observação** (ex.: "Pix recebido no WhatsApp, comprovante conferido"). O
+pedido vira "Pago" pela tabela de transições, a observação fica no pedido e no histórico do admin, e um Pix pendente é
+cancelado no Mercado Pago. Só vale para pedido **aguardando pagamento e dentro do prazo**; pedido vencido é pulado (decisão 108).
 
-**Checklist sandbox → produção:** a política de juros do site precisa ser **igual** à da conta do Mercado Pago (o
-"sem juros" é configurado lá, não pela API). Veja o checklist no fim deste arquivo.
+**Reserva e Pix (decisão 112):** a reserva do WhatsApp (12 h) **não encolhe** quando a cliente gera um Pix depois: o Pix
+dura 30 minutos e vence sozinho, e o pedido continua valendo. Se o Pix vencer, o botão vira "Gerar um novo Pix"
+(um novo `Payment`; o antigo fica no histórico).
+
+**Antes de aplicar as migrations** `loja/0007` (remove os campos de parcelas e cria a reserva do WhatsApp),
+`pedidos/0006` e `pagamentos/0004`, faça o backup do banco (veja "Backup antes de migrar").
 
 ### Pagamento com Pix (app `pagamentos/`) — v2 etapa 7a
 A cliente gera um Pix com **QR Code dinâmico** e "copia e cola" no detalhe do pedido (decisões 100 a 105). É uma
@@ -648,9 +638,9 @@ cobrança **imediata** do Mercado Pago (Orders API), **não** o "Pix Automático
 
 **Regras principais:**
 - Só o arquivo `pagamentos/gateway.py` fala com o Mercado Pago (SDK oficial `mercadopago` 3.6.0). Nos testes ele é simulado.
-- Um Pix por pedido. Clicar de novo reaproveita o mesmo; a chave de idempotência evita cobrança duplicada no gateway.
-- **Prazos:** o Pix vale `reservation_minutes` (mínimo 30) e a reserva do pedido vence no mesmo instante.
-  Exemplo, com 30 min: Pix gerado às 14:00 → Pix e reserva vencem às 14:30.
+- Um Pix **válido** por vez. Clicar de novo reaproveita o mesmo; a chave de idempotência evita cobrança duplicada no gateway. Se ele vencer e o pedido ainda valer (reserva estendida pelo WhatsApp), é gerado um Pix novo e o antigo fica no histórico (decisão 112).
+- **Prazos:** o Pix vale `reservation_minutes` (mínimo 30). A reserva do pedido acompanha o Pix, **mas nunca encurta**: se a
+  cliente estendeu a reserva pelo WhatsApp, ela continua. Exemplo, com 30 min e sem extensão: Pix gerado às 14:00 → Pix e reserva vencem às 14:30.
 - Vai ao Mercado Pago só o **e-mail** da conta e o **valor**. Sem CPF, nome ou endereço. No banco fica o `Payment`:
   IDs do gateway, situação, valor, prazo, "copia e cola" e imagem QR em Base64.
 - A página do QR pergunta ao **nosso** servidor, a cada 5 s, se o pedido mudou. O navegador só atualiza a tela; nunca confirma pagamento.
@@ -794,6 +784,8 @@ Ou só os de um app: `python manage.py test pedidos`.
 | `carrinho/tests.py` | Adicionar, somar, limite de estoque, alterar quantidade, remover, total, produto desativado, sessão só quando necessário |
 | `pedidos/tests.py` | Checkout cria pedido da conta e itens, preço guardado, estoque descontado, limite por IP, CSRF. **v2 Etapa 5:** prazo da reserva, frete por UF, grátis no limite, UF sem frete, frete congelado; todas as transições da tabela (`subTest`), estoque devolvido uma vez só; expiração (comando, `--dry-run`, idempotência, corrida com o pagamento, páginas que expiram); Meus pedidos (só os da conta, 404 para outra conta/sem dona/inexistente, login); pedido ativo; link do WhatsApp sem dado pessoal; admin (status só leitura, sem "pago", ações, exclusão, frete provisório, configuração única). **v2 Etapa 5b:** transições com "entregue"; pedido ativo a contar da entrega; cancelamento pela cliente (só POST, login, 404 para outra conta, só aguardando, clique duplo, pedido vencido); ações "entregue" e "Devolver peças ao estoque" (uma vez só, histórico, só estorno de enviado). Não provam concorrência real (ver decisão 97). **v2 Etapa 6:** parcelas (limite, parcela mínima, soma exata dos centavos em 1x a 12x, `Decimal`, política "cliente paga"); menor limite do carrinho; produto com limite maior que o geral em compra pequena (a parcela mínima vence); páginas do produto e do checkout (estimativa, nunca "sem juros"); admin (edição em lista recusa 0 e 13, ação "voltar à regra geral", grupo "Loja") |
 | `pagamentos/tests.py` | **v2 Etapa 7a** (Mercado Pago simulado): corpo do Pix (valor em texto, `PT30M`, só e-mail, sem CPF, `APRO` só se configurado, `float` recusado); erro e falha de rede viram mensagem genérica e log sem token/e-mail; gerar Pix (prazo da cobrança igual ao da reserva, QR persistido, configuração da loja, reaproveita no 2º clique, mesma chave de idempotência após falha); 404 para outra conta, pedido da v1 e inexistente; não gera Pix para pedido cancelado, expirado ou vencido; só POST; login; sem token = indisponível; nunca marca "pago"; página do QR e situação em JSON (só lê o banco, `never_cache`, 404 para outra conta); reserva mínima de 30 min. **v2 Etapa 7b:** mensagem de pagamento tardio na página do Pix (pedido expirado e cancelado, sem QR, 404 para outra conta); aviso no admin de pagamentos ("Pago após expirar" e "Valor divergente", contagem, some sem casos) |
+| `pedidos/test_whatsapp.py` | **v2 Etapa 7c:** mensagem do WhatsApp (nº, itens e total, sem dado pessoal), reserva estendida uma vez e sem encurtar, pedido vencido, IDOR/CSRF/login; ação "Marcar como pago" (observação obrigatória, só pedido aguardando e no prazo, cancela o Pix pendente); parcelamento removido das telas, do admin e dos models; textos legais (aviso, identificação, prazos iguais aos do código) |
+| `pagamentos/test_reserva_whatsapp.py` | **v2 Etapa 7c:** Pix gerado depois da reserva estendida não a encurta; Pix vencido gera um Pix novo e guarda o antigo; Pix válido é reaproveitado (Mercado Pago simulado) |
 | `pagamentos/test_webhook.py` | **v2 Etapa 7b** (Mercado Pago simulado, assinatura HMAC calculada de verdade com chave falsa): assinatura inválida, ausente, malformada, de outro ID ou `x-request-id` (401), ID em minúsculas, sem chave (503), só POST, sem login/CSRF, tipo de aviso e order desconhecidos (200 sem consultar), gateway fora do ar (503), corpo ignorado, log sem segredos; pago, repetido (idempotência), valores e referência divergentes, pendente, cancelado/expirado no gateway, reembolso parcial não é pago, reserva definitiva, pagamento tardio (expirado e cancelado); cancelamento do Pix ao cancelar o pedido (falha do gateway não desfaz); chamadas reais do SDK com HTTP simulado; dois avisos simultâneos confirmam uma vez só |
 | `contas/tests.py` | Senha em Argon2, e-mail em minúsculas, cadastro com resposta idêntica (novo, verificado, não verificado), pré-sequestro, limite de e-mails, link de verificação (válido, adulterado, vencido, e-mail trocado), checkout só verificado, login sem enumeração, bloqueio do axes (5 erros, mesmo texto, maiúsculas, outro IP, 15 min, admin), esqueci a senha, 2FA (app, backup de uso único, comando), grupo "Loja", carrinho do cadastro ao login. **LGPD (v2 Etapa 4):** caixa de aceite desmarcada e obrigatória, versão e data gravadas, Minha conta só com login e só da própria conta, troca de e-mail (senha, link único, vencido, adulterado, e-mail ocupado sem enumeração), exportação JSON sem hash, exclusão (anonimiza, derruba outras sessões, limpa axes e histórico do admin, staff não exclui), comando de limpeza (prazos e `--dry-run` sem dado pessoal), páginas legais, aviso de cookies e nenhum histórico de login. **v2 Etapa 5:** exclusão bloqueada com pedido ativo (GET e POST), liberada com pedidos encerrados; exportação com os próprios pedidos; ação "Anonimizar" (confirmação, pula equipe e pedido ativo, grupo "Loja" sem acesso); limpeza não apaga conta com pedido |
 
@@ -852,7 +844,7 @@ Ou só os de um app: `python manage.py test pedidos`.
 - [ ] **Agendar** `python manage.py limpar_dados_antigos` para rodar sozinho (ex.: uma vez por dia). O jeito depende da hospedagem (decisão 79).
 - [ ] **Agendar** `python manage.py expirar_pedidos` a cada 5 minutos (decisão 88). Sem ele, a reserva vencida só é liberada quando alguém abre o produto, o carrinho, o checkout ou "Meus pedidos".
 - [ ] Backup do banco (`mysqldump`) antes de cada `migrate` em produção.
-- [ ] **Parcelamento:** a "política de juros" do admin (Configuração da loja) é igual à configurada na **conta do Mercado Pago**; se for "a cliente paga", a **revisão jurídica** cobre a informação sobre juros (CDC, art. 52); na Etapa 8, o limite de parcelas é calculado no servidor e congelado no pedido, nunca vindo do navegador (decisão 99).
+- [ ] **Reserva do WhatsApp:** confirmar com a dona o prazo de 12 horas (`Configuração da loja`, decisão 112) e que ela conferirá o pagamento antes de usar "Marcar como pago".
 - [ ] **Mercado Pago (v2 Etapa 7):** trocar o Access Token de teste pelo de **produção**; deixar `MERCADOPAGO_SANDBOX_PAYER_FIRST_NAME` **vazio**; fazer um Pix real de valor baixo e estornar.
 - [ ] **Webhook do Mercado Pago (v2 Etapa 7b):** no painel, **modo Produção**, URL `https://<domínio-da-loja>/pagamentos/webhook/mercadopago/` com o evento **"Order"**; copiar a **assinatura secreta de produção** (é diferente da de teste) para `MERCADOPAGO_WEBHOOK_SECRET`; tirar do `.env` os hosts de túnel (`ALLOWED_HOSTS` e `CSRF_TRUSTED_ORIGINS`); conferir no Pix real que o pedido vira "pago" sozinho; o site precisa estar em **HTTPS**.
 - [ ] **Aviso à dona por e-mail ou WhatsApp** quando houver "Pago após expirar" ou "Valor divergente" (decisão 108), junto com a configuração do Brevo. Até lá, ela precisa abrir **Admin → Pagamentos** com frequência.
@@ -897,9 +889,7 @@ Decisões de negócio que só a dona pode tomar (algumas com orientação juríd
 5. **Prazo e forma de entrega** (para os Termos).
 6. **Contato para assuntos de privacidade** (encarregado). Proposta: o próprio `elegancia.crist@gmail.com`.
 7. Quem fará a **revisão jurídica** da Política e dos Termos antes da publicação.
-8. **Parcelamento (v2 Etapa 6, perguntas à dona):** (a) **juros**: a loja absorve ou a cliente paga? (padrão atual: a loja absorve);
-   (b) **parcela mínima** (padrão R$ 50,00); (c) **máximo padrão** (3x) e se algum produto de valor mais alto deve ter mais
-   parcelas; (d) quem configura o "sem juros" na **conta do Mercado Pago**, e quando (antes da Etapa 8).
+8. **WhatsApp (v2 Etapa 7c):** o prazo da reserva para quem finaliza pelo WhatsApp (padrão 12 h) e quem confere o pagamento e usa "Marcar como pago". (O parcelamento foi removido: não há mais pergunta sobre juros.)
 9. **Frete (v2 Etapa 5):** valor real por estado (ou região), valor a partir do qual o frete é grátis e se a loja entrega
    nos 27 estados. Hoje: valores PROVISÓRIOS.
 10. **Estorno de pedido já enviado:** a peça volta ao estoque só depois de chegar e ser conferida, pela ação do admin (etapa 5b). Confirmar com a dona. **Devolução parcial** (só uma das peças): por enquanto é ajuste manual do estoque (definido pelo Kauan); a ação devolve todas as peças.

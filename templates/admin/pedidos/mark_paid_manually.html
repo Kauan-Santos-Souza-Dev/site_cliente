@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+  Tela da ação "Marcar como pago (acerto pelo WhatsApp)"
+  (pedidos/admin.py::OrderAdmin.mark_paid_manually, decisão 111).
+  Pede a observação obrigatória. O botão reenvia as mesmas escolhas com "apply".
+  Só o formulário abaixo muda alguma coisa; esta página sozinha não altera nada.
+{% endcomment %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Início</a>
+  &rsaquo; <a href="{% url 'admin:pedidos_order_changelist' %}">Pedidos</a>
+  &rsaquo; Marcar como pago
+</div>
+{% endblock %}
+
+{% block content %}
+<p>Use só quando você <strong>já recebeu o pagamento</strong> combinado pelo WhatsApp (por exemplo, o Pix caiu na sua conta).
+  O pedido passa para "Pago" e a observação fica registrada no pedido.</p>
+<p>Só vale para pedidos <strong>aguardando pagamento e dentro do prazo</strong>; os demais serão pulados.
+  Se o pedido tiver um Pix pendente no Mercado Pago, ele será cancelado para a cliente não pagar duas vezes.</p>
+
+<h2>Pedidos selecionados ({{ orders|length }})</h2>
+<ul>{% for order in orders %}<li>Pedido nº {{ order.pk }} — {{ order.customer_name }} — {{ order.get_status_display }}</li>{% endfor %}</ul>
+
+<form method="post">
+  {% csrf_token %}
+  {% for order in orders %}<input type="hidden" name="{{ action_checkbox_name }}" value="{{ order.pk }}">{% endfor %}
+  <input type="hidden" name="action" value="{{ action_name }}">
+  <input type="hidden" name="apply" value="1">
+  {{ form.as_p }}
+  <input type="submit" value="Marcar como pago">
+  <a href="{% url 'admin:pedidos_order_changelist' %}" class="button cancel-link">Voltar sem marcar</a>
+</form>
+{% endblock %}

@@ -18,8 +18,12 @@ Quem chama a expiração?
 E se os dois rodarem ao mesmo tempo? Veja expire_order().
 """
 
+from datetime import timedelta
+
 from django.db import transaction
 from django.utils import timezone
+
+from loja.models import StoreSettings
 
 from .models import Order
 
@@ -82,6 +86,41 @@ def cancel_order_by_customer(user, order_id):
             return False
         order.status = Order.Status.CANCELLED
         order.save()  # o save() devolve o estoque (STOCK_RETURNING_TRANSITIONS)
+        return True
+
+
+def extend_reservation_for_whatsapp(user, order_id, now=None):
+    """Estende a reserva de um pedido que será finalizado pelo WhatsApp (decisão 110).
+
+    Devolve True se o pedido está apto a seguir para o WhatsApp (aguardando
+    pagamento, da conta `user` e dentro do prazo) e False caso contrário.
+
+    Regras:
+    - Só estende UMA vez por pedido (reservation_extended_at).
+    - NUNCA encurta: se a reserva já termina depois do novo prazo, fica como está.
+    - Pedido já vencido não é "ressuscitado": o estoque dele pode já ter voltado.
+    - select_for_update() + filtro por `user`: mesma trava e mesma defesa contra
+      IDOR das funções acima.
+    """
+    now = now or timezone.now()
+    with transaction.atomic():
+        order = (
+            Order.objects
+            .select_for_update()
+            .filter(pk=order_id, user=user, status=Order.Status.AWAITING_PAYMENT)
+            .first()
+        )
+        if order is None:
+            return False
+        if order.expires_at is not None and order.expires_at <= now:
+            return False
+        if order.reservation_extended_at is None:
+            minutes = StoreSettings.load().whatsapp_reservation_minutes
+            new_expiry = now + timedelta(minutes=minutes)
+            if order.expires_at is not None and new_expiry > order.expires_at:
+                order.expires_at = new_expiry
+            order.reservation_extended_at = now
+            order.save(update_fields=['expires_at', 'reservation_extended_at', 'updated_at'])
         return True
 
 

@@ -1,13 +1,14 @@
 {% extends 'base.html' %}
 {% comment %}
-  Política de Privacidade (LGPD — Lei 13.709/2018), em linguagem simples.
+  Política de Privacidade curta, em linguagem simples (LGPD, Lei 13.709/2018; decisão 113).
   RASCUNHO: precisa de revisão por quem entende de direito antes da publicação
   (decisão 84). Ao mudar o texto, troque PRIVACY_POLICY_VERSION em
   contas/legal.py: os aceites gravados guardam a versão lida.
 
   Base: o inventário de dados do README ("Dados pessoais que o site guarda").
   Se o site passar a guardar outro dado, atualize as duas coisas.
-  Os prazos vêm de contas/legal.py (variáveis order_retention_years etc.).
+  Os prazos vêm de contas/legal.py (order_retention_years etc.): o texto NUNCA
+  escreve um número de prazo à mão, para não divergir do código.
 {% endcomment %}
 
 {% block title %}Política de Privacidade — Elegância Cristã{% endblock %}
@@ -20,125 +21,55 @@
     <h1 class="secao__titulo">Política de Privacidade</h1>
     <p class="texto-pagina__data">Versão {{ privacy_version }}.</p>
 
-    <p>Esta página explica, em linguagem simples, quais dados pessoais a Elegância Cristã guarda, para quê, com quem compartilha, por quanto tempo e como você exerce os seus direitos pela Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018).</p>
+    <p><strong>Ao criar uma conta ou finalizar uma compra neste site, você concorda com os <a href="{% url 'terms' %}">Termos de Uso</a> e a Política de Privacidade.</strong></p>
+
+    <p>Aqui você vê, em poucas palavras, quais dados a Elegância Cristã guarda, para quê e como pedir ajuda (Lei Geral de Proteção de Dados, LGPD).</p>
 
     <h2>1. Quem cuida dos seus dados</h2>
-    <p>A Elegância Cristã é uma loja de pequeno porte, que ainda não tem CNPJ. Ela é a <strong>controladora</strong> dos dados: decide como eles são usados.</p>
+    <p>A Elegância Cristã é uma loja pequena, que ainda não tem CNPJ, e é responsável pelos seus dados.</p>
     <ul class="lista-simples">
-      <li>Responsável: {{ STORE_LEGAL_NAME|default:"[A DEFINIR PELA DONA]" }}</li>
-      <li>CNPJ: {{ STORE_CNPJ|default:"[A DEFINIR PELA DONA]" }}</li>
-      <li>Endereço comercial: {{ STORE_ADDRESS|default:"[A DEFINIR PELA DONA]" }}</li>
-      <li>Contato para assuntos de privacidade: <a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a></li>
+      <li>Nome do fornecedor: {{ STORE_LEGAL_NAME|default:"Sthepanny" }}</li>
+      
+      <li>Contato sobre dados pessoais: <a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a> ou <a href="https://wa.me/{{ WHATSAPP_NUMBER }}" target="_blank" rel="noopener">WhatsApp</a></li>
     </ul>
 
-    <h2>2. Quais dados guardamos e para quê</h2>
-    <div class="tabela-rolagem">
-      <table class="tabela-simples">
-        <caption class="visualmente-oculto">Dados guardados, finalidade e base legal</caption>
-        <thead>
-          <tr><th scope="col">Dado</th><th scope="col">Para quê</th><th scope="col">Base legal (LGPD)</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Nome, sobrenome, e-mail e senha da conta</td>
-            <td>Criar e manter a sua conta, identificar você nos pedidos e enviar e-mails da conta (confirmação, troca de senha). A senha é guardada só como um código irreversível (hash): nem a loja consegue lê-la.</td>
-            <td>Execução de contrato (art. 7º, V)</td>
-          </tr>
-          <tr>
-            <td>Se o e-mail foi confirmado e quando enviamos o último e-mail da conta</td>
-            <td>Garantir que o e-mail é seu e evitar envio repetido de e-mails.</td>
-            <td>Execução de contrato (art. 7º, V)</td>
-          </tr>
-          <tr>
-            <td>Registro do aceite (versão dos textos, data e hora)</td>
-            <td>Provar quais versões da Política e dos Termos você aceitou.</td>
-            <td>Exercício regular de direitos (art. 7º, VI; art. 8º, § 2º)</td>
-          </tr>
-          <tr>
-            <td>Nome, telefone/WhatsApp e endereço de entrega do pedido</td>
-            <td>Separar, entregar e conversar com você sobre o pedido. O pedido fica ligado à sua conta, e você o acompanha em "Meus pedidos". O valor do frete e dos produtos também fica guardado.</td>
-            <td>Execução de contrato (art. 7º, V)</td>
-          </tr>
-          <tr>
-            <td>Pagamento do pedido: números de identificação da cobrança no Mercado Pago, situação (aguardando, aprovado, expirado...), valor e prazo</td>
-            <td>Saber se o pedido foi pago e, se preciso, devolver o dinheiro. Não guardamos dados do cartão, CPF nem dados da sua conta bancária.</td>
-            <td>Execução de contrato (art. 7º, V)</td>
-          </tr>
-          <tr>
-            <td>Tentativas de login: e-mail digitado, endereço IP, navegador e horário</td>
-            <td>Bloquear quem tenta adivinhar senhas.</td>
-            <td>Legítimo interesse, para a segurança da sua conta (art. 7º, IX)</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p><strong>Não pedimos nem guardamos:</strong> CPF, data de nascimento ou dados de cartão. No pagamento com cartão, os dados do cartão são digitados na página do Mercado Pago e não passam pelo nosso site.</p>
+    <h2>2. O que guardamos e para quê</h2>
+    <ul class="lista-simples">
+      <li><strong>Conta:</strong> nome, sobrenome, e-mail e senha (a senha é guardada só de forma irreversível, nem a loja consegue ler). Serve para criar a conta e enviar e-mails dela, como a confirmação e a troca de senha.</li>
+      <li><strong>Pedido:</strong> nome, telefone/WhatsApp e endereço de entrega, itens e valores. Serve para separar, entregar e falar com você sobre o pedido. Você o vê em "Meus pedidos".</li>
+      <li><strong>Pagamento:</strong> só a situação da cobrança no Mercado Pago (aguardando, aprovado...), o valor e o prazo. Não guardamos dados de cartão, CPF nem de conta bancária.</li>
+      <li><strong>Aceite:</strong> qual versão destes textos você aceitou, e quando.</li>
+      <li><strong>Segurança:</strong> e-mail digitado, IP e horário das tentativas de login, para bloquear quem tenta adivinhar senhas.</li>
+    </ul>
+    <p>Usamos os dados só para isso: não vendemos, não alugamos e não fazemos propaganda com eles.</p>
 
     <h2>3. Com quem compartilhamos</h2>
-    <p>Não vendemos nem alugamos seus dados, e não os usamos para propaganda. Alguns serviços tratam dados em nosso nome (<strong>operadores</strong>), só para a finalidade indicada:</p>
     <ul class="lista-simples">
-      <li><strong>Mercado Pago</strong> — processamento de pagamentos (Pix e cartão). Para gerar o Pix, enviamos ao Mercado Pago só o seu e-mail e o valor do pedido.</li>
-      <li><strong>Brevo</strong> — envio dos e-mails da conta (confirmação de e-mail, troca de senha e avisos).</li>
-      <li><strong>Hospedagem do site</strong> — <span class="marca-provisoria">PROVISÓRIO: empresa ainda não definida.</span> Esta seção será atualizada quando a hospedagem for escolhida.</li>
+      <li><strong>Mercado Pago:</strong> processa o Pix. Enviamos só o seu e-mail e o valor do pedido.</li>
+      <li><strong>Brevo:</strong> envia os e-mails da conta.</li>
+      <li><strong>Hospedagem do site:</strong> <span class="marca-provisoria">PROVISÓRIO: empresa ainda não definida.</span></li>
+      <li><strong>Entrega:</strong> nome e endereço vão para quem fizer o envio (Correios ou transportadora).</li>
+      <li><strong>WhatsApp:</strong> se você finalizar o pedido por lá, a conversa segue as regras do aplicativo. A mensagem pronta leva só o número do pedido, os itens e o total.</li>
     </ul>
-    <p>Além disso, para a entrega, nome e endereço são informados à transportadora ou aos Correios. Se você falar com a gente pelo WhatsApp ou pelo Instagram, a conversa também segue as regras desses aplicativos.</p>
-    <p>Alguns desses serviços podem guardar dados fora do Brasil. Nesses casos, seguimos as regras de transferência internacional da LGPD (art. 33).</p>
 
     <h2 id="cookies">4. Cookies</h2>
-    <p>O site usa só cookies <strong>estritamente necessários</strong>, sem os quais ele não funciona. Não usamos cookies de propaganda, de análise ou de rastreamento, nem de outras empresas.</p>
-    <div class="tabela-rolagem">
-      <table class="tabela-simples">
-        <caption class="visualmente-oculto">Cookies usados pelo site</caption>
-        <thead>
-          <tr><th scope="col">Nome</th><th scope="col">Para quê</th><th scope="col">Duração</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><code>sessionid</code></td><td>Guarda o seu carrinho e mantém você conectada. O cookie leva só um código aleatório; os dados ficam no nosso servidor.</td><td>14 dias, ou até você sair da conta</td></tr>
-          <tr><td><code>csrftoken</code></td><td>Segurança: impede que outro site envie formulários em seu nome.</td><td>1 ano</td></tr>
-          <tr><td><code>messages</code></td><td>Mostra avisos como “produto adicionado ao carrinho”.</td><td>Até a próxima página</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p>Quando você clica em “Entendi” no aviso de cookies, o navegador guarda essa escolha no próprio aparelho (armazenamento local), só para não mostrar o aviso de novo. Essa informação não é enviada ao nosso site.</p>
+    <p>Usamos só cookies necessários para o site funcionar, sem propaganda nem rastreamento: <code>sessionid</code> (guarda o carrinho e mantém você conectada), <code>csrftoken</code> (segurança dos formulários) e <code>messages</code> (avisos na tela). O botão "Entendi" do aviso de cookies guarda a sua escolha só no seu aparelho.</p>
 
     <h2>5. Por quanto tempo guardamos</h2>
-    <div class="tabela-rolagem">
-      <table class="tabela-simples">
-        <caption class="visualmente-oculto">Prazos de retenção</caption>
-        <thead>
-          <tr><th scope="col">Dado</th><th scope="col">Prazo</th><th scope="col">Por quê</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Conta</td><td>Enquanto você mantiver a conta. Ao excluir, nome e e-mail são apagados na hora.</td><td>LGPD, arts. 15, 16 e 18, VI</td></tr>
-          <tr><td>Nome, telefone e endereço dos pedidos</td><td>{{ order_retention_years }} anos a partir do pedido; depois são apagados (ficam só cidade, UF, peças e valores).</td><td>Defesa em eventual reclamação: o Código de Defesa do Consumidor dá 5 anos para pedir reparação (art. 27). LGPD, art. 16, I, e art. 7º, VI.</td></tr>
-          <tr><td>Conta que nunca confirmou o e-mail</td><td>{{ unverified_days }} dias, depois é apagada.</td><td>Não guardar o que não é usado (LGPD, art. 6º, III).</td></tr>
-          <tr><td>Tentativas de login</td><td>{{ login_attempt_days }} dias.</td><td>Segurança da conta (LGPD, art. 7º, IX).</td></tr>
-          <tr><td>Histórico de logins bem-sucedidos</td><td>Não guardamos.</td><td>Não é necessário.</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p><strong>Como a limpeza acontece hoje:</strong> a remoção dos dados vencidos é feita por um comando que, por enquanto, é executado <strong>manualmente</strong>. O agendamento automático depende da hospedagem, que ainda será definida. Por isso, um dado pode ficar guardado alguns dias além do prazo até a próxima execução.</p>
-    <p><strong>Cópias de segurança (backups):</strong> o banco de dados terá cópias de segurança para recuperar o site em caso de falha. Um dado apagado ou anonimizado pode continuar numa cópia antiga até ela ser descartada. <span class="marca-provisoria">PROVISÓRIO: as cópias serão guardadas por até 30 dias; o prazo será confirmado quando a hospedagem for definida.</span> As cópias não são usadas para nenhuma outra finalidade.</p>
-
-    <h2>6. Como protegemos</h2>
     <ul class="lista-simples">
-      <li>Senhas guardadas só como hash (Argon2), nunca em texto;</li>
-      <li>conexão protegida (HTTPS) quando o site estiver no ar;</li>
-      <li>bloqueio temporário depois de várias tentativas de senha erradas;</li>
-      <li>painel da loja com verificação em duas etapas e acesso só da dona.</li>
+      <li><strong>Conta:</strong> enquanto você a mantiver. Ao excluir, nome e e-mail são apagados na hora.</li>
+      <li><strong>Dados dos pedidos</strong> (nome, telefone, endereço): {{ order_retention_years }} anos a partir do pedido; depois são apagados.</li>
+      <li><strong>Conta sem e-mail confirmado:</strong> {{ unverified_days }} dias.</li>
+      <li><strong>Tentativas de login:</strong> {{ login_attempt_days }} dias.</li>
     </ul>
+    <p>A limpeza dos dados vencidos é feita por um comando executado à mão, então um dado pode ficar alguns dias além do prazo. Cópias de segurança podem guardar dados já apagados por um tempo curto, e só servem para recuperar o site.</p>
 
-    <h2>7. Seus direitos</h2>
-    <p>Pela LGPD (art. 18), você pode: confirmar se tratamos seus dados, ter acesso a eles, corrigi-los, pedir a anonimização ou a exclusão do que não for necessário, receber uma cópia (portabilidade), saber com quem compartilhamos e revogar o consentimento, quando ele for a base do tratamento.</p>
-    <ul class="lista-simples">
-      <li>Na página <a href="{% url 'account' %}">Minha conta</a> você mesma vê e corrige seus dados, troca o e-mail e a senha, baixa uma cópia dos dados (arquivo JSON, com os seus pedidos) e exclui a conta.</li>
-      <li>Para qualquer outro pedido, escreva para <a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a>. Respondemos em até 15 dias (LGPD, art. 19, II).</li>
-      <li>Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</li>
-    </ul>
-    <p><strong>Excluir a conta</strong> apaga seu nome e seu e-mail na hora. Os pedidos já feitos continuam registrados pelo prazo da seção 5, porque a loja pode precisar deles para responder a uma reclamação. Enquanto houver pedido em andamento (aguardando pagamento, pago, enviado e ainda não entregue, ou entregue há menos de {{ delivered_active_days }} dias), a exclusão espera: a loja ainda precisa da conta para entregar, devolver o dinheiro ou falar com você.</p>
+    <h2>6. Seus direitos</h2>
+    <p>Você pode ver, corrigir, baixar uma cópia e apagar os seus dados. Na página <a href="{% url 'account' %}">Minha conta</a> você faz isso sozinha: corrige os dados, baixa uma cópia (arquivo JSON, com os pedidos) e exclui a conta. Para qualquer outro pedido sobre dados pessoais, fale com a gente pelo e-mail ou WhatsApp da seção 1. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+    <p>Excluir a conta apaga seu nome e e-mail na hora; os pedidos já feitos ficam registrados pelo prazo acima, porque a loja pode precisar deles para responder a uma reclamação. Enquanto houver pedido em andamento (aguardando pagamento, pago, enviado ou entregue há menos de {{ delivered_active_days }} dias), a exclusão espera, porque a loja ainda precisa falar com você.</p>
 
-    <h2>8. Mudanças nesta política</h2>
-    <p>Quando esta política mudar, a versão no topo da página muda também. Guardamos qual versão você aceitou no cadastro.</p>
+    <h2>7. Mudanças</h2>
+    <p>Se esta política mudar, a versão no topo da página muda. Guardamos a versão que você aceitou.</p>
   </div>
 </section>
 {% endblock %}

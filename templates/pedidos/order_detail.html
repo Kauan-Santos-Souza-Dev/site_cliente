@@ -19,18 +19,25 @@
           <p><strong>Suas peças estão reservadas até {{ order.expires_at|date:"H:i" }} de {{ order.expires_at|date:"d/m" }}.</strong>
             Se o pagamento não acontecer até lá, o pedido expira e as peças voltam para a loja.</p>
         {% endif %}
-        {# Pix (v2 Etapa 7). O cartão entra na Etapa 8, ao lado deste botão. #}
+        {# Duas formas de pagar: Pix (à vista) ou finalizar pelo WhatsApp. Sem cartão nem parcelas (decisão 110). #}
         {% if pix_payment %}
           <p><a class="botao" href="{% url 'pix_page' order.pk %}">Ver o QR Code do Pix</a></p>
         {% elif online_payment_available %}
           {# POST + CSRF: gerar cobrança muda dados, nunca por um simples link. #}
           <form method="post" action="{% url 'start_pix' order.pk %}" class="pagamento__acao">
             {% csrf_token %}
-            <button type="submit" class="botao">Pagar com Pix (R$ {{ order.total }})</button>
+            {% if pix_expired %}<p>O Pix anterior venceu, mas seu pedido continua reservado.</p>{% endif %}
+            <button type="submit" class="botao">{% if pix_expired %}Gerar um novo Pix{% else %}Pagar com Pix{% endif %} (R$ {{ order.total }})</button>
           </form>
         {% else %}
-          <p>O pagamento online está indisponível no momento. Fale com a loja pelo WhatsApp.</p>
+          <p>O pagamento por Pix está indisponível no momento. Use "Finalizar pelo WhatsApp".</p>
         {% endif %}
+        {# POST + CSRF: o clique estende a reserva (uma vez) e redireciona ao WhatsApp da loja. #}
+        <form method="post" action="{% url 'finish_by_whatsapp' order.pk %}" target="_blank" rel="noopener" class="pagamento__acao">
+          {% csrf_token %}
+          <button type="submit" class="botao botao--whatsapp">Finalizar pelo WhatsApp</button>
+        </form>
+        <p class="texto-pequeno">Pelo WhatsApp você combina o pagamento com a loja. Suas peças ficam reservadas por mais tempo.</p>
         <form method="post" action="{% url 'cancel_order' order.pk %}" data-confirmar="Cancelar o pedido nº {{ order.pk }}? As peças voltam para a loja e não dá para desfazer.">
           {% csrf_token %}
           <button type="submit" class="botao botao--perigo">Cancelar pedido</button>

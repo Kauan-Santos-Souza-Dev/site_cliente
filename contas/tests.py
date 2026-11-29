@@ -1076,7 +1076,7 @@ class LegalPagesTest(TestCase):
     @override_settings(STORE_LEGAL_NAME='', STORE_CNPJ='', STORE_ADDRESS='')
     def test_sem_cnpj_mostra_a_definir(self):
         response = self.client.get(reverse('terms'))
-        self.assertContains(response, 'CNPJ: [A DEFINIR PELA DONA]')
+        self.assertContains(response, 'CNPJ (quando houver): [A DEFINIR PELA DONA]')
 
     @override_settings(STORE_LEGAL_NAME='Loja Exemplo', STORE_CNPJ='00.000.000/0001-00',
                        STORE_ADDRESS='Rua Exemplo, 1')

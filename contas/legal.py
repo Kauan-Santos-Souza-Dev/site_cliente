@@ -23,8 +23,9 @@ from datetime import timedelta
 # bloqueada com pedido em andamento.
 # .3 (v2 Etapa 5b): o prazo de "pedido em andamento" passa a contar da ENTREGA.
 # 2026-11-24 (v2 Etapa 7): dados do pagamento Pix e o que vai ao Mercado Pago.
-PRIVACY_POLICY_VERSION = '2026-11-24'
-TERMS_VERSION = '2026-11-22'
+# 2026-11-28 (decisão 113): textos reescritos, curtos, só Pix e WhatsApp (sem cartão).
+PRIVACY_POLICY_VERSION = '2026-11-28'
+TERMS_VERSION = '2026-11-28'
 
 # --- Prazos de retenção ---------------------------------------------------
 # Dados pessoais do pedido (nome, telefone, endereço): 5 anos a partir do

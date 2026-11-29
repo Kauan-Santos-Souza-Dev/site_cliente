@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
 {% comment %}
-  Termos de Uso, em linguagem simples (view loja.views.terms).
+  Termos de Uso, curtos e em linguagem simples (view loja.views.terms; decisão 113).
   RASCUNHO: precisa de revisão por quem entende de direito antes da publicação
   (decisão 84). Trechos que dependem da dona da loja estão marcados com
   [A DEFINIR PELA DONA]. Ao mudar o texto, troque TERMS_VERSION em
-  contas/legal.py.
+  contas/legal.py: os aceites gravados guardam a versão lida.
 {% endcomment %}
 
 {% block title %}Termos de Uso — Elegância Cristã{% endblock %}
@@ -17,50 +17,48 @@
     <h1 class="secao__titulo">Termos de Uso</h1>
     <p class="texto-pagina__data">Versão {{ terms_version }}.</p>
 
+    <p><strong>Ao criar uma conta ou finalizar uma compra neste site, você concorda com os Termos de Uso e a <a href="{% url 'privacy' %}">Política de Privacidade</a>.</strong></p>
+
     <h2>1. Quem vende</h2>
-    <p>A Elegância Cristã é uma loja de pequeno porte de moda feminina, que ainda não tem CNPJ.</p>
+    <p>A Elegância Cristã é uma loja pequena de moda feminina, que ainda não tem CNPJ.</p>
     <ul class="lista-simples">
-      <li>Responsável: {{ STORE_LEGAL_NAME|default:"[A DEFINIR PELA DONA]" }}</li>
-      <li>CNPJ: {{ STORE_CNPJ|default:"[A DEFINIR PELA DONA]" }}</li>
-      <li>Endereço comercial: {{ STORE_ADDRESS|default:"[A DEFINIR PELA DONA]" }}</li>
+      <li>Nome do fornecedor: {{ STORE_LEGAL_NAME|default:"[Sthepanny]" }}</li>
+      <li>CNPJ (quando houver): {{ STORE_CNPJ|default:"[A DEFINIR PELA DONA]" }}</li>
+      <li>Cidade e endereço: {{ STORE_ADDRESS|default:"[A DEFINIR PELA DONA]" }}</li>
       <li>Contato: <a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a> e <a href="https://wa.me/{{ WHATSAPP_NUMBER }}" target="_blank" rel="noopener">WhatsApp</a></li>
     </ul>
 
     <h2>2. Sua conta</h2>
     <ul class="lista-simples">
-      <li>Você pode navegar e montar o carrinho sem conta. Para finalizar a compra, é preciso ter conta com o e-mail confirmado.</li>
-      <li>A conta é pessoal. Informe dados verdadeiros e não compartilhe a sua senha.</li>
-      <li>Você pode corrigir seus dados, baixar uma cópia deles e excluir a conta quando quiser, na página Minha conta.</li>
+      <li>Você navega e monta o carrinho sem conta. Para finalizar a compra, precisa de uma conta com o e-mail confirmado.</li>
+      <li>A conta é pessoal: informe dados verdadeiros e não compartilhe a sua senha.</li>
+      <li>Na página Minha conta você corrige seus dados, baixa uma cópia deles e exclui a conta quando quiser.</li>
     </ul>
 
     <h2>3. Produtos e preços</h2>
     <ul class="lista-simples">
-      <li>As fotos mostram as peças da forma mais fiel possível; pode haver pequena diferença de cor conforme a tela.</li>
-      <li>A disponibilidade de cada tamanho é conferida ao adicionar ao carrinho e de novo ao finalizar o pedido.</li>
-      <li>O preço registrado no pedido é o do momento da compra, mesmo que mude depois.</li>
+      <li>A cor das fotos pode parecer um pouco diferente conforme a tela.</li>
+      <li>O estoque de cada tamanho é conferido ao adicionar ao carrinho e de novo ao finalizar o pedido.</li>
+      <li>Vale o preço do momento da compra, mesmo que ele mude depois.</li>
     </ul>
 
-    <h2>4. Pedido, pagamento e entrega</h2>
+    <h2>4. Pagamento e entrega</h2>
     <ul class="lista-simples">
-      <li>Hoje, o pedido é registrado no site e o frete e o pagamento são combinados pelo WhatsApp.</li>
-      <li>Quando o pagamento online (Pix e cartão, pelo Mercado Pago) for ativado, o pedido só será considerado pago depois da confirmação do Mercado Pago.</li>
+      <li>Há duas formas de pagar: <strong>Pix, à vista</strong>, pelo site, ou <strong>combinando pelo WhatsApp</strong>. Não vendemos parcelado nem no cartão.</li>
+      <li>Depois que você faz o pedido, as peças ficam reservadas por um tempo para você pagar. Se o pagamento não acontecer nesse prazo, o pedido expira e as peças voltam para a loja.</li>
+      <li>O pedido só é considerado pago depois da confirmação do pagamento: pelo Mercado Pago (Pix) ou pela loja (WhatsApp).</li>
       <li>Prazo e forma de entrega: [A DEFINIR PELA DONA].</li>
     </ul>
 
-    <h2>5. Direito de arrependimento</h2>
-    <p>Pelo Código de Defesa do Consumidor (art. 49), você pode desistir da compra em até <strong>7 dias corridos</strong> depois de receber o pedido, sem precisar explicar o motivo. Devolvemos o valor integral, inclusive o frete, e o envio da devolução fica por conta da loja. Para desistir, fale com a gente pelos contatos acima.</p>
-
-    <h2>6. Trocas e defeitos</h2>
+    <h2>5. Desistência, trocas e defeitos</h2>
     <ul class="lista-simples">
-      <li>Troca de tamanho e outros prazos além dos 7 dias: [A DEFINIR PELA DONA].</li>
-      <li>Peças com defeito seguem os prazos e direitos do Código de Defesa do Consumidor (art. 26).</li>
+      <li>Você pode desistir da compra em até <strong>7 dias corridos</strong> depois de receber o pedido, sem dar motivo (Código de Defesa do Consumidor, art. 49). Devolvemos o valor todo, inclusive o frete, e o envio da devolução é por conta da loja. Para desistir, fale com a gente pelos contatos acima.</li>
+      <li>Peça com defeito segue os direitos do Código de Defesa do Consumidor (art. 26).</li>
+      <li>Troca de tamanho e outros prazos: [A DEFINIR PELA DONA].</li>
     </ul>
 
-    <h2>7. Privacidade</h2>
-    <p>O uso dos seus dados está explicado na <a href="{% url 'privacy' %}">Política de Privacidade</a>.</p>
-
-    <h2>8. Mudanças nestes termos</h2>
-    <p>Quando estes termos mudarem, a versão no topo da página muda também. Guardamos qual versão você aceitou no cadastro. Pedidos já feitos seguem os termos da data da compra.</p>
+    <h2>6. Mudanças</h2>
+    <p>Se estes termos mudarem, a versão no topo da página muda. Guardamos a versão que você aceitou. Pedidos já feitos seguem os termos da data da compra.</p>
   </div>
 </section>
 {% endblock %}

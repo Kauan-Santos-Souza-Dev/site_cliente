@@ -43,8 +43,9 @@ class Order(models.Model):
 
     # Tabela de transições permitidas (decisão 87): {status atual: {para onde pode ir}}.
     # Um status que não leva a lugar nenhum (conjunto vazio) é FINAL.
-    # "Pago" só é alcançado pela confirmação do gateway (Etapas 7 e 8): nenhuma
-    # tela do admin oferece essa opção.
+    # "Pago" só é alcançado pela confirmação do gateway (webhook) ou pela ação
+    # "Marcar como pago (acerto pelo WhatsApp)" do admin, que exige uma
+    # observação (decisão 111). Não há campo "status" editável no admin.
     ALLOWED_TRANSITIONS = {
         Status.AWAITING_PAYMENT: {Status.PAID, Status.EXPIRED, Status.CANCELLED},
         Status.PAID: {Status.SHIPPED, Status.REFUNDED},
@@ -97,6 +98,13 @@ class Order(models.Model):
     # Até quando as peças ficam reservadas esperando o pagamento (decisão 88).
     # Vazio = nunca expira sozinho (pedidos da v1).
     expires_at = models.DateTimeField('reservado até', null=True, blank=True)
+    # Quando a cliente estendeu a reserva pelo botão "Finalizar pelo WhatsApp"
+    # (decisão 110). Preenchido = já estendeu: só se estende UMA vez por pedido,
+    # para ninguém segurar peças indefinidamente clicando de novo.
+    reservation_extended_at = models.DateTimeField('reserva estendida em', null=True, blank=True)
+    # Observação da dona ao marcar como pago por fora do site (acerto pelo
+    # WhatsApp, decisão 111). Vazia = o pagamento veio do Mercado Pago.
+    manual_payment_note = models.TextField('observação do pagamento manual', blank=True)
     # Quando virou "enviado" (usado para saber se o pedido ainda é "ativo").
     shipped_at = models.DateTimeField('enviado em', null=True, blank=True)
     # Quando virou "entregue": o bloqueio de exclusão de conta conta daqui (decisão 95).

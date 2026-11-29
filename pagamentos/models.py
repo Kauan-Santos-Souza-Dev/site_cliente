@@ -3,6 +3,7 @@
 import uuid
 
 from django.db import models
+from django.utils import timezone
 
 from pedidos.models import Order
 
@@ -18,7 +19,7 @@ class Payment(models.Model):
     """
 
     class Method(models.TextChoices):
-        """Forma de pagamento. O cartão entra na v2 Etapa 8."""
+        """Forma de pagamento online. Só Pix: a loja não vende no cartão (decisão 110)."""
 
         PIX = 'pix', 'Pix'
 
@@ -37,8 +38,8 @@ class Payment(models.Model):
         # Pago, mas o pedido já estava expirado/cancelado (estoque já devolvido).
         # O pedido NÃO é reativado: a dona decide se entrega ou estorna (decisão 108).
         LATE_PAID = 'pago_apos_expirar', 'Pago após expirar (decidir)'
-        # Os quatro abaixo: DIVERGENT é usado pelo webhook (v2 Etapa 7b); os
-        # de estorno ficam para a Etapa 8.
+        # DIVERGENT é usado pelo webhook (v2 Etapa 7b). Os três de estorno
+        # ficam reservados: o estorno é feito no painel do Mercado Pago.
         DIVERGENT = 'divergente', 'Valor divergente (conferir)'
         REFUND_PENDING = 'estorno_pendente', 'Estorno pendente'
         REFUNDED = 'estornado', 'Estornado'
@@ -85,15 +86,25 @@ class Payment(models.Model):
         verbose_name = 'pagamento'
         verbose_name_plural = 'pagamentos'
         ordering = ['-created_at']
-        constraints = [
-            # Uma cobrança de cada forma por pedido. Um Pix expirado leva o
-            # pedido junto (decisão 103), então nunca é preciso um 2º Pix.
-            # É uma constraint SEM condição: o MySQL não aceita as condicionais.
-            models.UniqueConstraint(fields=['order', 'method'], name='one_payment_per_method'),
-        ]
+        # Sem "uma cobrança por pedido" (decisão 112): com a reserva estendida pelo
+        # WhatsApp o pedido pode viver mais que o Pix de 30 minutos, e a cliente
+        # precisa de um Pix NOVO. O Pix vencido fica no histórico (e o webhook ainda
+        # o encontra pelo ID do gateway). O mais recente é sempre o que vale.
 
     def __str__(self):
         return f'Pagamento nº {self.pk} ({self.get_method_display()}) do pedido nº {self.order_id}'
+
+    def pix_is_dead(self, now=None):
+        """True se este Pix não pode mais ser pago (venceu, foi cancelado ou expirou).
+
+        "Criando" nunca é morto (a cobrança ainda está sendo feita). Aprovado,
+        pago após expirar etc. também não contam como mortos: são situações
+        finais que o webhook tratou, e não devem gerar um Pix novo.
+        """
+        now = now or timezone.now()
+        if self.status in (self.Status.EXPIRED, self.Status.CANCELLED):
+            return True
+        return self.status == self.Status.PENDING and self.expires_at is not None and self.expires_at <= now
 
     @property
     def external_reference(self):
