@@ -426,6 +426,87 @@ class WebhookOrderRulesTest(WebhookTestMixin, TestCase):
         self.assertEqual(self.payment.status, P.LATE_PAID)
 
 
+@configured
+class DuplicatePaymentTest(WebhookTestMixin, TestCase):
+    """Pedido já pago que recebe a aprovação de OUTRO Payment: "duplicado" (decisão 114)."""
+
+    SECOND_ID = 'ORD02SEGUNDO'
+
+    def setUp(self):
+        super().setUp()
+        # 1º Pix (self.payment) já pago e confirmado: o pedido está "pago".
+        with mock.patch(GET_ORDER, return_value=gateway_order(self.payment)):
+            webhook.process_order_notification(ORDER_ID)
+        # 2º Pix, mais novo, ainda "pendente" no nosso banco.
+        self.second = make_pix_payment(self.order, gateway_order_id=self.SECOND_ID)
+
+    def process_second(self, **changes):
+        with mock.patch(GET_ORDER, return_value=gateway_order(self.second, **changes)):
+            result = webhook.process_order_notification(self.SECOND_ID)
+        self.refresh()
+        self.second.refresh_from_db()
+        return result
+
+    def test_segundo_pagamento_vira_duplicado_sem_mexer_no_pedido(self):
+        with self.assertLogs('pagamentos', 'WARNING'):
+            result = self.process_second()
+        self.assertEqual(result, webhook.DUPLICATE_PAID)
+        self.assertEqual(self.second.status, P.DUPLICATE)
+        self.assertIsNotNone(self.second.approved_at)
+        self.assertEqual(self.payment.status, P.APPROVED)  # o 1º continua aprovado
+        self.assertEqual(self.order.status, S.PAID)
+        self.assertEqual(self.variant.stock, 3)  # estoque intocado
+
+    def test_aviso_repetido_do_duplicado_nao_reprocessa(self):
+        self.process_second()
+        approved_at = self.second.approved_at
+        self.assertEqual(self.process_second(), webhook.REPEATED)
+        self.assertEqual(self.second.status, P.DUPLICATE)
+        self.assertEqual(self.second.approved_at, approved_at)
+
+    def test_pedido_pago_manualmente_e_depois_pix_pago_vira_duplicado(self):
+        order, _variant = make_pending_order(self.customer)
+        order.status = S.PAID
+        order.manual_payment_note = 'Pago no WhatsApp'
+        order.save()
+        payment = make_pix_payment(order, gateway_order_id='ORD03MANUAL')
+        with mock.patch(GET_ORDER, return_value=gateway_order(payment)), self.assertLogs('pagamentos', 'WARNING'):
+            result = webhook.process_order_notification('ORD03MANUAL')
+        payment.refresh_from_db()
+        self.assertEqual(result, webhook.DUPLICATE_PAID)
+        self.assertEqual(payment.status, P.DUPLICATE)
+
+    def test_pedido_ja_enviado_tambem_vira_duplicado(self):
+        self.order.status = S.SHIPPED
+        self.order.save()
+        with self.assertLogs('pagamentos', 'WARNING'):
+            self.assertEqual(self.process_second(), webhook.DUPLICATE_PAID)
+        self.assertEqual(self.order.status, S.SHIPPED)
+
+    def test_valor_divergente_tem_prioridade_sobre_duplicado(self):
+        result = self.process_second(total_paid_amount=Decimal('1.00'))
+        self.assertEqual(result, webhook.DIVERGENT)
+        self.assertEqual(self.second.status, P.DIVERGENT)
+
+    def test_pix_nao_pago_nao_vira_duplicado(self):
+        result = self.process_second(status='action_required', status_detail='waiting_transfer', total_paid_amount=None)
+        self.assertEqual(result, webhook.NOT_PAID)
+        self.assertEqual(self.second.status, P.PENDING)
+
+    def test_admin_avisa_so_quando_ha_duplicado(self):
+        from django.contrib.auth import get_user_model
+        from contas.test_utils import login_admin
+        admin_user = get_user_model().objects.create_superuser(email='dona@example.com', password='senha-teste-123')
+        login_admin(self.client, admin_user)
+        url = reverse('admin:pagamentos_payment_changelist')
+        self.assertNotContains(self.client.get(url), 'Pago em duplicidade":')
+        with self.assertLogs('pagamentos', 'WARNING'):
+            self.process_second()
+        response = self.client.get(url)
+        self.assertContains(response, '1 pagamento(s) &quot;Pago em duplicidade&quot;')
+        self.assertContains(response, 'Estorne um dos pagamentos')
+
+
 # ---------------------------------------------------------------------------
 # Cancelamento do Pix quando a cliente cancela o pedido (decisão 109)
 # ---------------------------------------------------------------------------

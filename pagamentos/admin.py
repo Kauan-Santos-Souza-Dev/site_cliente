@@ -47,6 +47,7 @@ class PaymentAdmin(admin.ModelAdmin):
         """
         late = Payment.objects.filter(status=Payment.Status.LATE_PAID).count()
         divergent = Payment.objects.filter(status=Payment.Status.DIVERGENT).count()
+        duplicate = Payment.objects.filter(status=Payment.Status.DUPLICATE).count()
         if late:
             self.message_user(
                 request,
@@ -60,6 +61,13 @@ class PaymentAdmin(admin.ModelAdmin):
                 request,
                 f'{divergent} pagamento(s) com "Valor divergente": o valor pago não bate com o pedido. '
                 'Confira no painel do Mercado Pago antes de qualquer envio. Use o filtro "situação".',
+                messages.WARNING,
+            )
+        if duplicate:
+            self.message_user(
+                request,
+                f'{duplicate} pagamento(s) "Pago em duplicidade": a cliente pagou duas vezes o mesmo pedido. '
+                'Estorne um dos pagamentos no painel do Mercado Pago. Use o filtro "situação".',
                 messages.WARNING,
             )
         return super().changelist_view(request, extra_context)

@@ -23,7 +23,7 @@ O título de cada decisão indica a etapa do roteiro (CLAUDE.md) em que ela foi 
 | v2 · 6 | Parcelamento configurável: regra geral, limite por produto, cálculo, juros e gateway | 98 e 99 (e atualiza 56 e 57). **Substituídas pela 110: parcelamento removido** |
 | v2 · 7a | Pix: Orders API, SDK, model `Payment`, prazos, tela do QR, CPF | 100 a 105 (e atualiza 53, 58, 59, 88 e 89) |
 | v2 · 7b | Webhook do Pix: assinatura, reconsulta, idempotência, pagamento tardio, cancelamento no gateway | 106 a 109 (e atualiza 88, 96 e 103) |
-| v2 · 7c | Simplificação para ir ao ar: só Pix ou WhatsApp, sem parcelamento nem cartão, textos legais curtos | 110 a 113 (e atualiza 87, 98, 99 e 103) |
+| v2 · 7c | Simplificação para ir ao ar: só Pix ou WhatsApp, sem parcelamento nem cartão, textos legais curtos | 110 a 114 (e atualiza 87, 98, 99, 103 e 107) |
 
 ## 1. Django 6.1 com Python 3.14 — Etapa 1
 - **Escolha:** Django 6.1 (a versão instalada pelo `pip`), em Python 3.14.
@@ -818,3 +818,13 @@ O título de cada decisão indica a etapa do roteiro (CLAUDE.md) em que ela foi 
 - **Prazos de retenção sem mexer no código:** o texto **não escreve número de prazo à mão**: usa as variáveis de `contas/legal.py` (`order_retention_years`, `unverified_days`, `login_attempt_days`, `delivered_active_days`), então nunca diverge do código nem do comando `limpar_dados_antigos`. Um teste confere. O prazo de backups ("até 30 dias", provisório) saiu do texto: virou "um tempo curto".
 - **Cartão e parcelas saíram dos textos:** a política só cita o Pix (Mercado Pago) e os Termos dizem que não há venda parcelada nem no cartão.
 - **Descartado:** apagar a identificação do fornecedor para "simplificar" (o Decreto 7.962 a exige); criar variável nova para CPF (o CLAUDE.md proíbe expor CPF da dona, e o site pode seguir sem CNPJ, decisão 85).
+
+
+## 114. Pagamento aprovado em pedido que já estava pago: "Pago em duplicidade" — v2 Etapa 7c
+- **Problema:** com a decisão 112 um pedido pode ter **mais de um** `Payment` de Pix (um Pix antigo pago no último segundo e o Pix novo), e a dona também pode marcar "pago" pelo WhatsApp (decisão 111) enquanto a cliente paga o Pix. Quando o webhook confirmava um segundo pagamento de um pedido já pago, o ramo final só gravava `APPROVED` com um aviso no log: o dinheiro entrava duas vezes e **ninguém via**, porque o aviso do admin só contava "Pago após expirar" e "Valor divergente".
+- **Escolha:** nova situação `Payment.Status.DUPLICATE` ("Pago em duplicidade (revisar/estornar)", migration `pagamentos/0005`, só muda as `choices`). Em `webhook.py::apply_gateway_order`, se a cobrança está paga, **bate** o valor e a referência (decisão 107) e o pedido **já está pago, enviado ou entregue**, o `Payment` vira `DUPLICATE` e o resultado é `'duplicado'` (`DUPLICATE_PAID`). O **pedido não muda** e o **primeiro pagamento continua "aprovado"**. Um pedido *expirado/cancelado* continua indo para "Pago após expirar" (decisão 108), e valor divergente continua tendo prioridade.
+- **Idempotência:** `DUPLICATE` entra em `FINAL_PAYMENT_STATUSES`: um aviso repetido devolve `'repetido'` e não reprocessa nem muda `approved_at`.
+- **Aviso à dona:** `PaymentAdmin.changelist_view` mostra "N pagamento(s) em duplicidade... estorne um dos pagamentos no painel do Mercado Pago", como nos outros dois casos; o filtro "situação" os encontra. Segue sem aviso por e-mail/WhatsApp até o Brevo (decisão 108).
+- **Estorno:** continua **manual**, no painel do Mercado Pago. O site não estorna (a Etapa 8 foi cancelada, decisão 110).
+- **Log:** só números (pedido, pagamento, status), sem dado pessoal nem de pagamento.
+- **Descartado:** manter `APPROVED` (esconde o problema e mistura o pagamento que vale com o que sobrou); mudar o status do pedido ou marcá-lo de alguma forma (o pedido está correto: o excesso é do pagamento); estorno automático pela API (fora do escopo; exige decisão da dona sobre qual Pix devolver).

@@ -41,6 +41,10 @@ class Payment(models.Model):
         # DIVERGENT é usado pelo webhook (v2 Etapa 7b). Os três de estorno
         # ficam reservados: o estorno é feito no painel do Mercado Pago.
         DIVERGENT = 'divergente', 'Valor divergente (conferir)'
+        # Pago, mas o pedido JÁ estava pago (ou enviado/entregue): a cliente pagou
+        # duas vezes, por exemplo um Pix antigo pago no último segundo e o Pix novo,
+        # ou o acerto pelo WhatsApp e depois o Pix. A dona estorna um deles (decisão 114).
+        DUPLICATE = 'duplicado', 'Pago em duplicidade (revisar/estornar)'
         REFUND_PENDING = 'estorno_pendente', 'Estorno pendente'
         REFUNDED = 'estornado', 'Estornado'
         REFUND_FAILED = 'estorno_falhou', 'Estorno falhou (tentar de novo)'

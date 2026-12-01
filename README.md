@@ -174,7 +174,7 @@ PROJETO/
 │   ├── pix.py         # start_pix_payment (cria/reaproveita o Pix) e cancel_pix_charge (cancela no gateway)
 │   ├── webhook.py     # regra do webhook: reconsulta, confere valor, idempotência, pagamento tardio
 │   ├── views.py       # Pagar com Pix, página do QR Code, situação em JSON e o webhook
-│   ├── admin.py       # lista de pagamentos, só consulta, com aviso de "pago após expirar"/"divergente"
+│   ├── admin.py       # lista de pagamentos, só consulta, com aviso de "pago após expirar"/"divergente"/"duplicidade"
 │   ├── tests.py       # Pix, página do QR e aviso do admin
 │   └── test_webhook.py # webhook: assinatura, reconsulta, idempotência, tardio, cancelamento
 ├── templates/
@@ -696,6 +696,10 @@ e só então muda o pedido.
 - **Pago depois de expirar ou cancelar (opção B, decisão 108):** o pedido **não** volta. O pagamento fica
   **"Pago após expirar (decidir)"**, o admin mostra um aviso e a dona decide, com a cliente, se entrega ou estorna.
   Na página do Pix, a cliente vê: "Recebemos seu pagamento depois do prazo. A loja vai entrar em contato."
+- **Pago em duplicidade (decisão 114):** se o pedido **já estava pago** (ou enviado/entregue) e outro Pix é aprovado
+  (por exemplo, o Pix antigo pago no último segundo e o Pix novo, ou o acerto pelo WhatsApp e depois o Pix), o pedido não
+  muda e esse segundo pagamento fica **"Pago em duplicidade (revisar/estornar)"**. O admin avisa e a dona **estorna um
+  dos dois no painel do Mercado Pago** (o site não estorna).
 - **Cancelar o pedido cancela o Pix no Mercado Pago** (decisão 109), depois do cancelamento local e sem desfazê-lo se o
   gateway falhar. A **expiração** continua só local (o Pix vence sozinho no mesmo instante).
 
@@ -717,12 +721,13 @@ POST /pagamentos/webhook/mercadopago/?data.id=ORD01...&type=order     (cabeçalh
             valor/referência não batem?           → Payment "divergente"
             pedido aguardando                     → Order "pago" (Order.save valida a transição) + Payment "aprovado"
             pedido expirado/cancelado             → Payment "pago após expirar" (pedido não muda)
+            pedido já pago/enviado/entregue       → Payment "pago em duplicidade" (pedido não muda)
   → 200 (resposta vazia)
 Depois: a página do Pix (main.js, a cada 5 s) lê pix_status → vê "pago" → recarrega → templates/pagamentos/pix.html
 ```
 
 **Como a dona fica sabendo de um caso para decidir:** **Admin → Pagamentos** mostra um aviso amarelo no topo enquanto
-houver pagamento "Pago após expirar" ou "Valor divergente" (com a contagem). Use o filtro "situação" para achá-los.
+houver pagamento "Pago após expirar", "Valor divergente" ou "Pago em duplicidade" (com a contagem). Use o filtro "situação" para achá-los.
 Ainda **não** há aviso por e-mail ou WhatsApp: fica para quando o Brevo for configurado (pendência na decisão 108).
 Hoje o aviso só some quando o pagamento sair dessas situações. A ação para a dona resolver o caso (entregue ou
 estornado, com observação e data) é pendência da decisão 108.
@@ -786,7 +791,7 @@ Ou só os de um app: `python manage.py test pedidos`.
 | `pagamentos/tests.py` | **v2 Etapa 7a** (Mercado Pago simulado): corpo do Pix (valor em texto, `PT30M`, só e-mail, sem CPF, `APRO` só se configurado, `float` recusado); erro e falha de rede viram mensagem genérica e log sem token/e-mail; gerar Pix (prazo da cobrança igual ao da reserva, QR persistido, configuração da loja, reaproveita no 2º clique, mesma chave de idempotência após falha); 404 para outra conta, pedido da v1 e inexistente; não gera Pix para pedido cancelado, expirado ou vencido; só POST; login; sem token = indisponível; nunca marca "pago"; página do QR e situação em JSON (só lê o banco, `never_cache`, 404 para outra conta); reserva mínima de 30 min. **v2 Etapa 7b:** mensagem de pagamento tardio na página do Pix (pedido expirado e cancelado, sem QR, 404 para outra conta); aviso no admin de pagamentos ("Pago após expirar" e "Valor divergente", contagem, some sem casos) |
 | `pedidos/test_whatsapp.py` | **v2 Etapa 7c:** mensagem do WhatsApp (nº, itens e total, sem dado pessoal), reserva estendida uma vez e sem encurtar, pedido vencido, IDOR/CSRF/login; ação "Marcar como pago" (observação obrigatória, só pedido aguardando e no prazo, cancela o Pix pendente); parcelamento removido das telas, do admin e dos models; textos legais (aviso, identificação, prazos iguais aos do código) |
 | `pagamentos/test_reserva_whatsapp.py` | **v2 Etapa 7c:** Pix gerado depois da reserva estendida não a encurta; Pix vencido gera um Pix novo e guarda o antigo; Pix válido é reaproveitado (Mercado Pago simulado) |
-| `pagamentos/test_webhook.py` | **v2 Etapa 7b** (Mercado Pago simulado, assinatura HMAC calculada de verdade com chave falsa): assinatura inválida, ausente, malformada, de outro ID ou `x-request-id` (401), ID em minúsculas, sem chave (503), só POST, sem login/CSRF, tipo de aviso e order desconhecidos (200 sem consultar), gateway fora do ar (503), corpo ignorado, log sem segredos; pago, repetido (idempotência), valores e referência divergentes, pendente, cancelado/expirado no gateway, reembolso parcial não é pago, reserva definitiva, pagamento tardio (expirado e cancelado); cancelamento do Pix ao cancelar o pedido (falha do gateway não desfaz); chamadas reais do SDK com HTTP simulado; dois avisos simultâneos confirmam uma vez só |
+| `pagamentos/test_webhook.py` | **v2 Etapa 7c, duplicidade:** 2º pagamento aprovado em pedido já pago (Pix antigo + novo, pago manualmente, já enviado) vira "duplicado" sem mexer no pedido, aviso repetido não reprocessa, divergente tem prioridade, aviso no admin. **v2 Etapa 7b** (Mercado Pago simulado, assinatura HMAC calculada de verdade com chave falsa): assinatura inválida, ausente, malformada, de outro ID ou `x-request-id` (401), ID em minúsculas, sem chave (503), só POST, sem login/CSRF, tipo de aviso e order desconhecidos (200 sem consultar), gateway fora do ar (503), corpo ignorado, log sem segredos; pago, repetido (idempotência), valores e referência divergentes, pendente, cancelado/expirado no gateway, reembolso parcial não é pago, reserva definitiva, pagamento tardio (expirado e cancelado); cancelamento do Pix ao cancelar o pedido (falha do gateway não desfaz); chamadas reais do SDK com HTTP simulado; dois avisos simultâneos confirmam uma vez só |
 | `contas/tests.py` | Senha em Argon2, e-mail em minúsculas, cadastro com resposta idêntica (novo, verificado, não verificado), pré-sequestro, limite de e-mails, link de verificação (válido, adulterado, vencido, e-mail trocado), checkout só verificado, login sem enumeração, bloqueio do axes (5 erros, mesmo texto, maiúsculas, outro IP, 15 min, admin), esqueci a senha, 2FA (app, backup de uso único, comando), grupo "Loja", carrinho do cadastro ao login. **LGPD (v2 Etapa 4):** caixa de aceite desmarcada e obrigatória, versão e data gravadas, Minha conta só com login e só da própria conta, troca de e-mail (senha, link único, vencido, adulterado, e-mail ocupado sem enumeração), exportação JSON sem hash, exclusão (anonimiza, derruba outras sessões, limpa axes e histórico do admin, staff não exclui), comando de limpeza (prazos e `--dry-run` sem dado pessoal), páginas legais, aviso de cookies e nenhum histórico de login. **v2 Etapa 5:** exclusão bloqueada com pedido ativo (GET e POST), liberada com pedidos encerrados; exportação com os próprios pedidos; ação "Anonimizar" (confirmação, pula equipe e pedido ativo, grupo "Loja" sem acesso); limpeza não apaga conta com pedido |
 
 ## Segurança

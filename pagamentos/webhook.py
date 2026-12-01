@@ -30,6 +30,7 @@ UNKNOWN = 'desconhecida'
 PAID = 'pago'
 REPEATED = 'repetido'
 DIVERGENT = 'divergente'
+DUPLICATE_PAID = 'duplicado'
 LATE = 'tardio'
 NOT_PAID = 'pendente'
 
@@ -38,6 +39,7 @@ FINAL_PAYMENT_STATUSES = {
     Payment.Status.APPROVED,
     Payment.Status.LATE_PAID,
     Payment.Status.DIVERGENT,
+    Payment.Status.DUPLICATE,
 }
 
 # Status da order no Mercado Pago que significam "não vai mais ser paga".
@@ -117,11 +119,17 @@ def apply_gateway_order(payment_id, charge):
             return _confirm(order, payment)
         if order.status in (Order.Status.EXPIRED, Order.Status.CANCELLED):
             return _mark_late(order, payment)
-        # Pedido já pago/enviado por outro caminho: só registra a cobrança.
-        payment.status = Payment.Status.APPROVED
+        # Pedido já pago/enviado/entregue por outro caminho (outro Pix, ou o acerto
+        # pelo WhatsApp): a cliente pagou DUAS vezes (decisão 114). O pedido não
+        # muda; esta cobrança fica "Pago em duplicidade" para a dona estornar, e
+        # o admin avisa. É situação final: um aviso repetido não reprocessa.
+        payment.status = Payment.Status.DUPLICATE
         payment.save()
-        logger.warning('Webhook: pagamento %s aprovado para pedido %s já em "%s".', payment.pk, order.pk, order.status)
-        return PAID
+        logger.warning(
+            'Webhook: pagamento %s em duplicidade para pedido %s já em "%s". Estornar um deles.',
+            payment.pk, order.pk, order.status,
+        )
+        return DUPLICATE_PAID
 
 
 def _matches_our_payment(charge, payment, order):
