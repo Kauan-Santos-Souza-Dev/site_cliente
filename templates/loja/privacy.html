@@ -29,7 +29,8 @@
     <p>A Elegância Cristã é uma loja pequena, que ainda não tem CNPJ, e é responsável pelos seus dados.</p>
     <ul class="lista-simples">
       <li>Nome do fornecedor: {{ STORE_LEGAL_NAME|default:"Sthepanny" }}</li>
-      
+      {% if STORE_CNPJ %}<li>CNPJ: {{ STORE_CNPJ }}</li>{% endif %}
+      {% if STORE_ADDRESS %}<li>Endereço: {{ STORE_ADDRESS }}</li>{% endif %}
       <li>Contato sobre dados pessoais: <a href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a> ou <a href="https://wa.me/{{ WHATSAPP_NUMBER }}" target="_blank" rel="noopener">WhatsApp</a></li>
     </ul>
 

@@ -127,6 +127,7 @@
       Até lá, a Política e os Termos mostram "[A DEFINIR PELA DONA]".
     {% endcomment %}
     {% if STORE_CNPJ %}
+      <p class="rodape__copyright">{{ STORE_LEGAL_NAME }} · CNPJ {{ STORE_CNPJ }}{% if STORE_ADDRESS %} · {{ STORE_ADDRESS }}{% endif %}</p>
     {% endif %}
     <p class="rodape__copyright">© {% now "Y" %} Elegância Cristã</p>
   </footer>
